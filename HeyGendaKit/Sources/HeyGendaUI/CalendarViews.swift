@@ -87,7 +87,7 @@ public struct CalendarView: View {
         return Button { selected = d } label: {
             VStack(spacing: 3) {
                 Text("\(d.day)").appFont(14, isToday ? .bold : .regular)
-                    .foregroundStyle(isSel ? (p.isDark ? Color(hex: 0x17151F) : .white) : inMonth ? p.text : p.muted.opacity(0.6))
+                    .foregroundStyle(isSel ? p.onAccent : inMonth ? p.text : p.muted.opacity(0.6))
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(isSel ? p.accent : isToday ? p.selected : .clear))
                 HStack(spacing: 3) {

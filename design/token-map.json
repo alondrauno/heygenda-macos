@@ -1,0 +1,51 @@
+{
+  "$comment": "How HeyGendaKit's Palette fields (HeyGendaKit/Sources/HeyGendaUI/Theme.swift) map to the pinned design system (design/tokens, AL1-SPEC-0014 §6). tools/design_lint.py checks the four palettes (desktop and phone, light and dark), the tag palette and the contrast of the pairs drawn on each other, and refuses color literals elsewhere in the Swift sources unless sourceExceptions lists them with a reason. A string is the same token in both themes; 'name.light' takes one theme's value; an {value, reason} object is an exception; {light, dark} picks per theme. heygenda-ios mirrors HeyGendaKit and this file.",
+  "palettes": {
+    "desktop": {
+      "chrome": "page",
+      "panel": "surface",
+      "raised": "surface-subtle",
+      "line": "border",
+      "text": "text",
+      "muted": "text-muted",
+      "accent": "link",
+      "brand": "brand",
+      "selected": "selected",
+      "hover": "hover",
+      "star": "warning",
+      "danger": "danger",
+      "overdue": "danger",
+      "event": {
+        "light": {"value": "#3657D6", "reason": "Calendar event marker and bar (light); no event color in design system 1.0.0 (candidate, as Windows and Android)."},
+        "dark": {"value": "#6E8BFF", "reason": "Calendar event marker and bar (dark); candidate, as Windows and Android."}
+      },
+      "task": {
+        "light": {"value": "#16803C", "reason": "Calendar task marker (light); candidate, close to success #1E7B34 (as Android)."},
+        "dark": {"value": "#5FD08A", "reason": "Calendar task marker (dark); candidate, close to success #7BD88F (as Android)."}
+      },
+      "progress": {
+        "light": {"value": "#3F55D6", "reason": "Small progress ring accent (light); candidate (as Android)."},
+        "dark": {"value": "#7589FF", "reason": "Small progress ring accent (dark); candidate (as Android)."}
+      },
+      "onAccent": {"light": "on-brand", "dark": "page"},
+      "inverse": {"light": "text", "dark": "text"},
+      "onInverse": {"light": "surface", "dark": "page"},
+      "inverseLink": {"light": "link.dark", "dark": "link.light"}
+    },
+    "phone": "desktop"
+  },
+  "tags": {
+    "$comment": "The per-theme tag palette shared with heygenda-windows, heygenda-web and heygenda-android (their design/token-map.json 'tags'), 3:1 on the panel. Candidate group 'tag' (owner approval pending).",
+    "light": {"gray": "#6B7280", "red": "#C62828", "orange": "#C25400", "yellow": "#9A7400", "green": "#2E7D32", "teal": "#00796B", "blue": "#2F6FDE", "purple": "#7B3FC4", "pink": "#C2185B"},
+    "dark": {"gray": "#A0A7B3", "red": "#EF6B6B", "orange": "#F0A640", "yellow": "#E6C84F", "green": "#6FCF74", "teal": "#4FC3B5", "blue": "#6C9CF0", "purple": "#B28CF0", "pink": "#F06BA5"}
+  },
+  "sourceExceptions": [
+    {"file": "HeyGendaKit/Sources/HeyGendaUI/Fixtures.swift", "contains": "CGColor(red:", "reason": "Synthetic mountain wallpaper drawn for screenshot fixtures only (HEYGENDA_FIXTURES); the approved backgrounds are pictures, not palette colors."},
+    {"file": "HeyGendaKit/Sources/HeyGendaUI/Fixtures.swift", "contains": "Gradient", "reason": "Sky of the synthetic fixture wallpaper (screenshots only); not UI chrome, so not a decorative gradient in the interface (L15)."}
+  ],
+  "contrast": {
+    "$comment": "Palette fields drawn on each other, checked in every palette: text pairs need 4.5:1, nonText pairs 3:1.",
+    "text": [["text", "panel"], ["text", "chrome"], ["text", "raised"], ["text", "selected"], ["text", "hover"], ["muted", "panel"], ["muted", "chrome"], ["muted", "raised"], ["accent", "panel"], ["accent", "chrome"], ["accent", "selected"], ["accent", "hover"], ["danger", "panel"], ["overdue", "panel"], ["onAccent", "accent"], ["onInverse", "inverse"], ["inverseLink", "inverse"]],
+    "nonText": [["star", "panel"], ["brand", "panel"], ["event", "panel"], ["task", "panel"], ["progress", "panel"]]
+  }
+}

@@ -238,15 +238,15 @@ public struct UndoBar: View {
 
     func bar(_ text: String, action: (String, () -> Void)?) -> some View {
         HStack {
-            Text(text).foregroundStyle(p.isDark ? Color(hex: 0x17151F) : .white)
+            Text(text).foregroundStyle(p.onInverse)
             Spacer(minLength: Space.l)
             if let action {
                 Button(action.0, action: action.1).fontWeight(.semibold).buttonStyle(.plain)
-                    .foregroundStyle(p.isDark ? Color(hex: 0x444079) : Color(hex: 0xDCD9F2))
+                    .foregroundStyle(p.inverseLink)
             }
         }
         .padding(.horizontal, Space.l).frame(minHeight: 48)
-        .background(RoundedRectangle(cornerRadius: 14).fill(p.isDark ? Color(hex: 0xE8E6F0) : Color(hex: 0x27243E)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(p.inverse))
         .padding(Space.l)
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .accessibilityElement(children: .contain)
