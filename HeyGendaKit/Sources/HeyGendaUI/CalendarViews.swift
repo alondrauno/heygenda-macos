@@ -124,7 +124,8 @@ public struct CalendarView: View {
 
     @ViewBuilder func items(on d: CalendarDate) -> some View {
         let events = filter != .tasks ? model.workspace.events(on: d) : []
-        let tasks = filter != .events ? model.tasks.filter { !$0.completed && $0.dueDate == d } : []
+        // A stable order (title, then id): the store's order is not.
+        let tasks = filter != .events ? model.tasks.filter { !$0.completed && $0.dueDate == d }.sorted { ($0.title, $0.id) < ($1.title, $1.id) } : []
         if events.isEmpty && tasks.isEmpty {
             Text("Nothing planned").font(.subheadline).foregroundStyle(p.muted).padding(.vertical, Space.s)
         }

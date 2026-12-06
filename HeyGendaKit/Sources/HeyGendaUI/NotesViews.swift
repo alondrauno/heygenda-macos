@@ -31,13 +31,22 @@ public extension AppModel {
             let hits = Set(workspace.store.search(query).filter { $0.kind == .note }.map(\.id))
             out = out.filter { hits.contains($0.id) }
         }
+        // Ties (same time) fall back to the title, then the id, so the order never depends on the store's order.
         return out.sorted { a, b in
             if a.pinned != b.pinned { return a.pinned }
             switch sort {
-            case .edited: return (a.modifiedUtc ?? .distantPast) > (b.modifiedUtc ?? .distantPast)
-            case .created: return (a.createdUtc ?? .distantPast) > (b.createdUtc ?? .distantPast)
-            case .title: return a.displayTitle.localizedCaseInsensitiveCompare(b.displayTitle) == .orderedAscending
+            case .edited:
+                let x = a.modifiedUtc ?? .distantPast, y = b.modifiedUtc ?? .distantPast
+                if x != y { return x > y }
+            case .created:
+                let x = a.createdUtc ?? .distantPast, y = b.createdUtc ?? .distantPast
+                if x != y { return x > y }
+            case .title:
+                let c = a.displayTitle.localizedCaseInsensitiveCompare(b.displayTitle)
+                if c != .orderedSame { return c == .orderedAscending }
             }
+            let t = a.displayTitle.localizedCaseInsensitiveCompare(b.displayTitle)
+            return t != .orderedSame ? t == .orderedAscending : a.id < b.id
         }
     }
 

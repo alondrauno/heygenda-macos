@@ -60,7 +60,7 @@ python3 tools/visual_compare.py BASELINE CANDIDATE DIFF      # screenshots again
 ```
 
 CI runs the lint and its self-tests (`ui-gate`) and compares the screenshots generated on the runner with the
-committed set in `docs/screenshots/macos` (`ui-visual`): a missing image, a size change or more than 0.2 % of changed
+committed set in `docs/screenshots/macos` (`ui-visual`): a missing image, a size change or more than 0.002 % of changed
 pixels fails, and the job uploads the new set (`macos-screenshots-ci`) and the diffs (`macos-visual-diff`).
 
 Visual baselines: the committed screenshots are the reviewed baselines. To change them, download

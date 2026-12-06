@@ -1,6 +1,6 @@
 """Visual comparison of freshly generated screenshots against the reviewed baselines (AL1-SPEC-0014 §11.4, T34).
 
-    python3 tools/visual_compare.py BASELINE_DIR CANDIDATE_DIR DIFF_DIR [--max-ratio 0.002] [--channel 24]
+    python3 tools/visual_compare.py BASELINE_DIR CANDIDATE_DIR DIFF_DIR [--max-ratio 0.00002] [--channel 24]
 
 Every PNG in either directory is compared: a missing or extra image, a size change, or more than --max-ratio of the
 pixels differing by more than --channel in any channel fails. Diff images (changed pixels in magenta over a faded
@@ -54,7 +54,7 @@ def main() -> int:
     ap.add_argument("baseline", type=Path)
     ap.add_argument("candidate", type=Path)
     ap.add_argument("diff", type=Path)
-    ap.add_argument("--max-ratio", type=float, default=0.002)
+    ap.add_argument("--max-ratio", type=float, default=0.00002)
     ap.add_argument("--channel", type=int, default=24)
     a = ap.parse_args()
     a.diff.mkdir(parents=True, exist_ok=True)
