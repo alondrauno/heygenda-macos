@@ -17,7 +17,7 @@ jobs:
   test:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Toolchain
         run: |
           swift --version && (xcodebuild -version || echo "Xcode not installed: Command Line Tools only (enough for this job)")
@@ -34,14 +34,14 @@ jobs:
   build-app:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build Hey Genda Dev.app (release, ad-hoc signed, sandboxed)
         run: scripts/build-app.sh release
       - name: Smoke check (bundle, signature, entitlements, no production endpoints)
         run: |
           codesign --display --entitlements - "build/Hey Genda Dev.app" | grep -q app-sandbox
           scripts/check-environment.sh "build/Hey Genda Dev.app"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-dev-build
           path: build/HeyGenda-Dev-macOS.zip
@@ -52,7 +52,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tools
         run: |
           xcodebuild -version
@@ -62,7 +62,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test -project HeyGendaMac.xcodeproj -scheme HeyGendaMac -destination 'platform=macOS' -derivedDataPath build/dd -resultBundlePath build/ui-tests.xcresult 2>&1 | xcbeautify --renderer github-actions
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: macos-ui-tests
@@ -74,7 +74,7 @@ jobs:
     # no color literals or gradients elsewhere; with the negative fixtures of the lint and the visual comparison.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Design lint
         run: python3 -I tools/design_lint.py
       - name: Gate self-tests (negative fixtures)
@@ -88,7 +88,7 @@ jobs:
     # diffs are uploaded for review. Baselines change only by committing a reviewed set from this job's artifact.
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Keep the reviewed baselines
         run: cp -R docs/screenshots/macos "$RUNNER_TEMP/baseline"
       - name: Generate screenshots on the runner
@@ -97,12 +97,12 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q pillow==11.3.0
           "$RUNNER_TEMP/venv/bin/python" tools/visual_compare.py "$RUNNER_TEMP/baseline" docs/screenshots/macos "$RUNNER_TEMP/diff"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: macos-screenshots-ci
           path: docs/screenshots/macos
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: macos-visual-diff
@@ -112,7 +112,7 @@ jobs:
   docs-links:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check relative links in Markdown
         uses: lycheeverse/lychee-action@v2
         with:
@@ -126,7 +126,7 @@ jobs:
   secrets-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # gitleaks CLI (MIT), pinned and checksum-verified. The gitleaks GitHub Action needs a paid license for
