@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import HeyGendaKit
@@ -117,6 +118,23 @@ final class FakeCloud: HTTPTransport, @unchecked Sendable {
         result["record"] = .object(envelope(kind, records[k]!))
         receipts[mid] = result
         return result
+    }
+}
+
+/// The fake cloud plus the note-picture endpoint, recording every picture request (T20).
+final class PictureCloud: HTTPTransport, @unchecked Sendable {
+    let base: FakeCloud
+    var pictures: [String: Data] = [:]
+    private(set) var requested: [String] = []
+    let lock = NSLock()
+    init(_ base: FakeCloud) { self.base = base }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let path = request.url!.path
+        guard request.httpMethod == "GET", path.hasPrefix("/v1/note-assets/") else { return try await base.send(request) }
+        let sha = String(path.dropFirst("/v1/note-assets/".count))
+        let data: Data? = lock.withLock { requested.append(sha); return pictures[sha] }
+        return (data ?? Data(), HTTPURLResponse(url: request.url!, statusCode: data == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!)
     }
 }
 
@@ -245,6 +263,36 @@ struct SyncTests {
         cloud.log.append((cloud.log.count + 1, "event", e.id))
         await sync.syncNow()
         #expect(ws.event(e.id) == nil)
+    }
+
+    /// Todo-first desktop T20: while Notes is off on this device, notes keep arriving with the tasks (one change feed,
+    /// nothing lost) but no picture of a note is requested, also on later syncs; once Notes is on, the waiting pictures
+    /// are downloaded.
+    @Test func notePicturesAreNotDownloadedWhileNotesIsOff() async throws {
+        let base = FakeCloud()
+        let cloud = PictureCloud(base)
+        let ws = try memoryWorkspace()
+        let secrets = MemorySecrets()
+        let api = APIClient(baseURLs: [URL(string: "http://127.0.0.1:9")!], secrets: secrets, transport: cloud, platform: "macos")
+        secrets.set("a1r_test", for: "refresh_token")
+        api.session = SessionInfo(userId: "u1", email: "test@example.invalid", tenantId: nil, tenantName: nil, syncEnabled: false, deviceId: nil)
+        let sync = SyncEngine(workspace: ws, api: api)
+        await sync.setNotesActive(false)
+        let picture = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + Array(repeating: UInt8(7), count: 64))
+        let sha = SHA256.hash(data: picture).map { String(format: "%02x", $0) }.joined()
+        cloud.pictures[sha] = picture
+        var note = Note(title: "From the phone", body: "Hi")
+        note.assets = [sha]
+        base.remoteWrite("note", note.json)
+
+        await sync.enable(tenantId: "s")
+        await sync.syncNow()
+        #expect(ws.note(note.id)?.title == "From the phone")
+        #expect(cloud.requested.isEmpty, "no picture request while Notes is off")
+
+        await sync.setNotesActive(true)
+        await sync.syncNow()
+        #expect(cloud.requested == [sha])
     }
 
     @Test func expiredCursorBootstrapsAgainWithoutLosingTheOutbox() async throws {

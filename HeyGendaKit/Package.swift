@@ -25,6 +25,12 @@ let package = Package(
             resources: [.copy("Resources/notes-editor"), .copy("Resources/Images")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        // The app model of the shared UI (optional modules: lifecycle, saving before Notes is turned off, start failures).
+        .testTarget(
+            name: "HeyGendaAppModelTests",
+            dependencies: ["HeyGendaKit", "HeyGendaUI"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .testTarget(
             name: "HeyGendaKitTests",
             dependencies: ["HeyGendaKit"],

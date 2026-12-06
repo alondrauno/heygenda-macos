@@ -203,6 +203,24 @@ public final class EditorController: NSObject, WKScriptMessageHandler, WKNavigat
 }
 
 
+/// The notes editor's files in the app (the shared bundle from heygenda-backend contract/notes-editor).
+public enum NotesEditorFiles {
+    public static let names = ["editor.html", "editor.js", "editor.css"]
+
+    /// The folder inside the app's resources.
+    public static var bundled: URL? { UIResources.bundle.url(forResource: "notes-editor", withExtension: nil) }
+
+    /// Why the editor cannot start from `folder` (missing or empty files: a damaged app), or nil when it can.
+    public static func problem(in folder: URL?) -> String? {
+        guard let folder else { return "the note editor is missing from the app." }
+        for name in names {
+            let size = (try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path)[.size] as? NSNumber)?.intValue ?? 0
+            if size == 0 { return "the note editor file \(name) is missing." }
+        }
+        return nil
+    }
+}
+
 /// Serves the editor bundle and local pictures to the web view through private schemes.
 @MainActor
 final class EditorSchemeHandler: NSObject, WKURLSchemeHandler {

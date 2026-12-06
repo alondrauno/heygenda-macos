@@ -46,6 +46,29 @@ jobs:
           name: macos-dev-build
           path: build/HeyGenda-Dev-macOS.zip
 
+  ui-tests:
+    # XCUITest on a GitHub-hosted Mac: the first launch on clean storage (Todo-first desktop spec T02, INST-03) and the
+    # choice across a restart. project.yml (XcodeGen) builds the same sources as an Xcode app target for the test.
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          xcodebuild -version
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+      - name: First-launch UI tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project HeyGendaMac.xcodeproj -scheme HeyGendaMac -destination 'platform=macOS' -derivedDataPath build/dd -resultBundlePath build/ui-tests.xcresult 2>&1 | xcbeautify --renderer github-actions
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-ui-tests
+          path: build/ui-tests.xcresult
+          if-no-files-found: ignore
+
   screenshots-check:
     # The committed screenshots are generated locally (scripts/screenshots.sh); here the same script must still run.
     runs-on: macos-15

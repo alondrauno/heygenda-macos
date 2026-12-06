@@ -1,0 +1,57 @@
+# Xcode project spec (XcodeGen) for the macOS UI tests only. The app itself is built with SwiftPM (scripts/build-app.sh);
+# this project builds the same sources as an Xcode app target so XCUITest can drive it. CI: `xcodegen generate`, then
+# `xcodebuild test -project HeyGendaMac.xcodeproj -scheme HeyGendaMac -destination platform=macOS`.
+name: HeyGendaMac
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: NO
+packages:
+  HeyGendaKit:
+    path: HeyGendaKit
+targets:
+  HeyGendaMac:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/HeyGendaMac
+    dependencies:
+      - package: HeyGendaKit
+        product: HeyGendaKit
+      - package: HeyGendaKit
+        product: HeyGendaUI
+    settings:
+      base:
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: com.alondra1.mac.dev
+        PRODUCT_NAME: HeyGendaMac
+  HeyGendaMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - UITests
+    dependencies:
+      - target: HeyGendaMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alondra1.mac.dev.uitests
+        TEST_TARGET_NAME: HeyGendaMac
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  HeyGendaMac:
+    build:
+      targets:
+        HeyGendaMac: all
+        HeyGendaMacUITests: [test]
+    test:
+      targets:
+        - HeyGendaMacUITests
+      gatherCoverageData: false
