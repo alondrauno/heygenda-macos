@@ -19,8 +19,10 @@ public extension Color {
     }
 }
 
-/// Brand and theme tokens. The phone palette is Android's `design/Theme.kt` (iPhone follows Android); the desktop
-/// palette is the Windows `Light.xaml` / `Dark.xaml` tokens (macOS follows Windows). Text pairs meet WCAG AA.
+/// Brand and theme tokens of design system 1.0.0 (heygenda-strategy design-system/tokens, pinned in design/tokens).
+/// design/token-map.json says which token each field is; tools/design_lint.py checks the values, the tag palette and
+/// the contrast of the pairs drawn on each other, and refuses color literals elsewhere. The desktop palette follows
+/// Windows and the phone palette follows Android; both apps now use the same design-system tokens.
 public struct Palette: Sendable {
     public let chrome: Color      // application base
     public let panel: Color       // cards and panels
@@ -38,31 +40,39 @@ public struct Palette: Sendable {
     public let event: Color
     public let task: Color
     public let progress: Color
+    public let onAccent: Color    // text on an accent fill (selected calendar day)
+    public let inverse: Color     // snackbar and undo bar
+    public let onInverse: Color   // text on the inverse surface
+    public let inverseLink: Color // action text on the inverse surface
     public let isDark: Bool
 
     public static let phoneDark = Palette(
-        chrome: Color(hex: 0x17151F), panel: Color(hex: 0x201E2B), raised: Color(hex: 0x262436), line: Color(hex: 0x302E40),
-        text: Color(hex: 0xE8E6F0), muted: Color(hex: 0xA5A2BB), accent: Color(hex: 0xB9B6F2), brand: Color(hex: 0x6C6DB0),
-        selected: Color(hex: 0x302F54), hover: Color(hex: 0x2A293B), star: Color(hex: 0xFFD34F), danger: Color(hex: 0xE5484D),
-        overdue: Color(hex: 0xFF8A80), event: Color(hex: 0x6E8BFF), task: Color(hex: 0x5FD08A), progress: Color(hex: 0x7589FF), isDark: true)
+        chrome: Color(hex: 0x16151F), panel: Color(hex: 0x1E1D2A), raised: Color(hex: 0x252434), line: Color(hex: 0x33324A),
+        text: Color(hex: 0xECEBF5), muted: Color(hex: 0xA4A3BE), accent: Color(hex: 0xBEBFF2), brand: Color(hex: 0x6C6DB0),
+        selected: Color(hex: 0x302F54), hover: Color(hex: 0x2A293B), star: Color(hex: 0xF2C14E), danger: Color(hex: 0xFF7A7A),
+        overdue: Color(hex: 0xFF7A7A), event: Color(hex: 0x6E8BFF), task: Color(hex: 0x5FD08A), progress: Color(hex: 0x7589FF),
+        onAccent: Color(hex: 0x16151F), inverse: Color(hex: 0xECEBF5), onInverse: Color(hex: 0x16151F), inverseLink: Color(hex: 0x55569E), isDark: true)
 
     public static let phoneLight = Palette(
-        chrome: Color(hex: 0xFBF9FE), panel: .white, raised: Color(hex: 0xF0EEF8), line: Color(hex: 0xE3DEF0),
-        text: Color(hex: 0x27243E), muted: Color(hex: 0x5B5870), accent: Color(hex: 0x55518F), brand: Color(hex: 0x55518F),
-        selected: Color(hex: 0xDCD9F2), hover: Color(hex: 0xF0EEF8), star: Color(hex: 0xB07D00), danger: Color(hex: 0xB42318),
-        overdue: Color(hex: 0xB42318), event: Color(hex: 0x3657D6), task: Color(hex: 0x16803C), progress: Color(hex: 0x3F55D6), isDark: false)
+        chrome: Color(hex: 0xF6F4FA), panel: Color(hex: 0xFFFFFF), raised: Color(hex: 0xFAF9FD), line: Color(hex: 0xE2DFEE),
+        text: Color(hex: 0x2A2940), muted: Color(hex: 0x5F5E7A), accent: Color(hex: 0x55569E), brand: Color(hex: 0x6C6DB0),
+        selected: Color(hex: 0xE7E5F6), hover: Color(hex: 0xF0EEF8), star: Color(hex: 0xB26A00), danger: Color(hex: 0xC42B1C),
+        overdue: Color(hex: 0xC42B1C), event: Color(hex: 0x3657D6), task: Color(hex: 0x16803C), progress: Color(hex: 0x3F55D6),
+        onAccent: Color(hex: 0xFFFFFF), inverse: Color(hex: 0x2A2940), onInverse: Color(hex: 0xFFFFFF), inverseLink: Color(hex: 0xBEBFF2), isDark: false)
 
     public static let desktopDark = Palette(
         chrome: Color(hex: 0x16151F), panel: Color(hex: 0x1E1D2A), raised: Color(hex: 0x252434), line: Color(hex: 0x33324A),
         text: Color(hex: 0xECEBF5), muted: Color(hex: 0xA4A3BE), accent: Color(hex: 0xBEBFF2), brand: Color(hex: 0x6C6DB0),
-        selected: Color(hex: 0x302F54), hover: Color(hex: 0x2A293B), star: Color(hex: 0xFFD34F), danger: Color(hex: 0xE5484D),
-        overdue: Color(hex: 0xFF8A80), event: Color(hex: 0x6E8BFF), task: Color(hex: 0x5FD08A), progress: Color(hex: 0x7589FF), isDark: true)
+        selected: Color(hex: 0x302F54), hover: Color(hex: 0x2A293B), star: Color(hex: 0xF2C14E), danger: Color(hex: 0xFF7A7A),
+        overdue: Color(hex: 0xFF7A7A), event: Color(hex: 0x6E8BFF), task: Color(hex: 0x5FD08A), progress: Color(hex: 0x7589FF),
+        onAccent: Color(hex: 0x16151F), inverse: Color(hex: 0xECEBF5), onInverse: Color(hex: 0x16151F), inverseLink: Color(hex: 0x55569E), isDark: true)
 
     public static let desktopLight = Palette(
-        chrome: Color(hex: 0xF6F4FA), panel: .white, raised: Color(hex: 0xFAF9FD), line: Color(hex: 0xE2DFEE),
+        chrome: Color(hex: 0xF6F4FA), panel: Color(hex: 0xFFFFFF), raised: Color(hex: 0xFAF9FD), line: Color(hex: 0xE2DFEE),
         text: Color(hex: 0x2A2940), muted: Color(hex: 0x5F5E7A), accent: Color(hex: 0x55569E), brand: Color(hex: 0x6C6DB0),
-        selected: Color(hex: 0xE7E5F6), hover: Color(hex: 0xF0EEF8), star: Color(hex: 0xB07D00), danger: Color(hex: 0xB42318),
-        overdue: Color(hex: 0xB42318), event: Color(hex: 0x3657D6), task: Color(hex: 0x16803C), progress: Color(hex: 0x3F55D6), isDark: false)
+        selected: Color(hex: 0xE7E5F6), hover: Color(hex: 0xF0EEF8), star: Color(hex: 0xB26A00), danger: Color(hex: 0xC42B1C),
+        overdue: Color(hex: 0xC42B1C), event: Color(hex: 0x3657D6), task: Color(hex: 0x16803C), progress: Color(hex: 0x3F55D6),
+        onAccent: Color(hex: 0xFFFFFF), inverse: Color(hex: 0x2A2940), onInverse: Color(hex: 0xFFFFFF), inverseLink: Color(hex: 0xBEBFF2), isDark: false)
 
     public static func current(dark: Bool) -> Palette {
         #if os(macOS)
@@ -72,17 +82,19 @@ public struct Palette: Sendable {
         #endif
     }
 
-    /// Tag colors are theme tokens and never carry meaning alone (the name is always shown).
+    /// Tag colors: the per-theme tag palette shared with Windows, Web and Android (3:1 on the panel); never meaning alone
+    /// (the name is always shown).
     public func tag(_ name: String?) -> Color {
         switch name {
-        case "red": return Color(hex: isDark ? 0xFF8A80 : 0xC62828)
-        case "orange": return Color(hex: isDark ? 0xFFB774 : 0xB45309)
-        case "yellow": return Color(hex: isDark ? 0xFFD34F : 0x8A6D00)
-        case "green": return Color(hex: isDark ? 0x5FD08A : 0x16803C)
-        case "teal": return Color(hex: isDark ? 0x5ED1C9 : 0x0F766E)
-        case "blue": return Color(hex: isDark ? 0x6E8BFF : 0x3657D6)
-        case "purple": return Color(hex: isDark ? 0xB9B6F2 : 0x55518F)
-        case "pink": return Color(hex: isDark ? 0xF5A3C7 : 0xB0306E)
+        case "gray": return Color(hex: isDark ? 0xA0A7B3 : 0x6B7280)
+        case "red": return Color(hex: isDark ? 0xEF6B6B : 0xC62828)
+        case "orange": return Color(hex: isDark ? 0xF0A640 : 0xC25400)
+        case "yellow": return Color(hex: isDark ? 0xE6C84F : 0x9A7400)
+        case "green": return Color(hex: isDark ? 0x6FCF74 : 0x2E7D32)
+        case "teal": return Color(hex: isDark ? 0x4FC3B5 : 0x00796B)
+        case "blue": return Color(hex: isDark ? 0x6C9CF0 : 0x2F6FDE)
+        case "purple": return Color(hex: isDark ? 0xB28CF0 : 0x7B3FC4)
+        case "pink": return Color(hex: isDark ? 0xF06BA5 : 0xC2185B)
         default: return muted
         }
     }

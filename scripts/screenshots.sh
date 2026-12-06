@@ -2,7 +2,9 @@
 # Regenerates the macOS screenshots in docs/screenshots/macos/{light,dark}/ from the running app with synthetic
 # fixtures (HEYGENDA_FIXTURES=1: fixed clock Monday 2026-11-23 10:00 Europe/Berlin, temporary data, in-memory secrets).
 # The app captures its own window content (view tree + WKWebView snapshots) at the display's backing scale, so no
-# screen-recording permission is needed. Window content size 1440x862 pt -> 2880x1724 px on a Retina (2x) display.
+# screen-recording permission is needed. Window size 1440x640 pt (SHOT_SIZE): small enough to fit the visible frame of
+# GitHub's macOS runners (1x display, menu bar and Dock), so the size never depends on how the window was clamped;
+# CI compares the set with the reviewed baselines (docs/TESTING.md, UI quality gate).
 # Usage: scripts/screenshots.sh            Requires a logged-in macOS session (a window is shown briefly per shot).
 set -eu
 cd "$(dirname "$0")/.."
@@ -12,7 +14,7 @@ OUT=docs/screenshots/macos
 shot() { # theme name module select [settings] [features, e.g. todo; fixtures show every module by default]
   mkdir -p "$OUT/$1"
   env HEYGENDA_FIXTURES=1 HEYGENDA_THEME="$1" HEYGENDA_MODULE="$3" HEYGENDA_SELECT="${4:-}" HEYGENDA_SETTINGS="${5:-}" HEYGENDA_FEATURES="${6:-}" \
-      HEYGENDA_SIZE=1440x900 HEYGENDA_SCREENSHOT="$PWD/$OUT/$1/$2.png" "$BIN" >/dev/null 2>&1
+      HEYGENDA_SIZE="${SHOT_SIZE:-1440x640}" HEYGENDA_SCREENSHOT="$PWD/$OUT/$1/$2.png" "$BIN" >/dev/null 2>&1
   [ -s "$OUT/$1/$2.png" ] || { echo "missing $OUT/$1/$2.png" >&2; exit 1; }
   echo "$OUT/$1/$2.png"
 }

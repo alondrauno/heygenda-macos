@@ -69,17 +69,45 @@ jobs:
           path: build/ui-tests.xcresult
           if-no-files-found: ignore
 
-  screenshots-check:
-    # The committed screenshots are generated locally (scripts/screenshots.sh); here the same script must still run.
+  ui-gate:
+    # Design lint (AL1-SPEC-0014 §11.3): HeyGendaKit's palettes, tags and contrast against the pinned design system,
+    # no color literals or gradients elsewhere; with the negative fixtures of the lint and the visual comparison.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Design lint
+        run: python3 -I tools/design_lint.py
+      - name: Gate self-tests (negative fixtures)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q pillow==11.3.0
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tools -p "test_*.py" -v
+
+  ui-visual:
+    # The app's own window captures in both themes (scripts/screenshots.sh, fixed clock, synthetic data) compared with
+    # the reviewed baselines in docs/screenshots/macos (AL1-SPEC-0014 §11.4). A difference fails; the new set and the
+    # diffs are uploaded for review. Baselines change only by committing a reviewed set from this job's artifact.
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Keep the reviewed baselines
+        run: cp -R docs/screenshots/macos "$RUNNER_TEMP/baseline"
       - name: Generate screenshots on the runner
         run: scripts/screenshots.sh
+      - name: Compare with the baselines
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q pillow==11.3.0
+          "$RUNNER_TEMP/venv/bin/python" tools/visual_compare.py "$RUNNER_TEMP/baseline" docs/screenshots/macos "$RUNNER_TEMP/diff"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: macos-screenshots-ci
           path: docs/screenshots/macos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-visual-diff
+          path: ${{ runner.temp }}/diff
+          if-no-files-found: ignore
 
   docs-links:
     runs-on: ubuntu-latest

@@ -46,10 +46,33 @@ image is missing). Manual checks done on the Mac build: module tabs and shortcut
 editing (steps, dates, repeat, reminders, list, tags, files), drag a task to a list, notes editor typing and saving,
 calendar month/agenda, Settings pages.
 
+## UI quality gate (AL1-SPEC-0014)
+
+HeyGendaKit pins design system 1.0.0 in `design/` (tokens copied from heygenda-strategy `design-system/tokens`,
+version in `design/DESIGN_SYSTEM_VERSION`). `design/token-map.json` says which token each `Palette` field is, in the
+desktop and the phone palettes, or names an exception with its reason (calendar event, task and progress markers,
+as on Windows and Android). The tag palette is the one Windows, Web and Android use.
+
+```sh
+python3 -I tools/design_lint.py                              # palettes, tags, contrast, no literals or gradients
+python3 -m unittest discover -s tools -p "test_*.py"        # negative fixtures (needs Pillow for the visual test)
+python3 tools/visual_compare.py BASELINE CANDIDATE DIFF      # screenshots against the reviewed baselines
+```
+
+CI runs the lint and its self-tests (`ui-gate`) and compares the screenshots generated on the runner with the
+committed set in `docs/screenshots/macos` (`ui-visual`): a missing image, a size change or more than 0.002 % of changed
+pixels fails, and the job uploads the new set (`macos-screenshots-ci`) and the diffs (`macos-visual-diff`).
+
+Visual baselines: the committed screenshots are the reviewed baselines. To change them, download
+`macos-screenshots-ci` from the `ui-visual` run of the change, look at every changed image at real size in both
+themes, commit the set with the change and say in the commit message which images changed and why. Never commit a
+set that was not looked at. heygenda-ios mirrors HeyGendaKit, `design/` and `tools/` and runs the same gate on its
+iPhone set.
+
 ## CI
 
 `.github/workflows/ci.yml` on `macos-15`: kit tests, release app build with environment check (artifact
-`macos-dev-build`), screenshot generation on the runner (artifact), Markdown links, gitleaks. The iPhone repository
+`macos-dev-build`), UI gate (design lint and self-tests), screenshots on the runner compared with the baselines (artifacts), Markdown links, gitleaks. The iPhone repository
 additionally runs the kit tests on the iOS Simulator, XCUITests and the iPhone screenshot set.
 
 ## Not covered yet

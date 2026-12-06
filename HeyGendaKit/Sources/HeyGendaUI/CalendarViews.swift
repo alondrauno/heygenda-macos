@@ -87,7 +87,7 @@ public struct CalendarView: View {
         return Button { selected = d } label: {
             VStack(spacing: 3) {
                 Text("\(d.day)").appFont(14, isToday ? .bold : .regular)
-                    .foregroundStyle(isSel ? (p.isDark ? Color(hex: 0x17151F) : .white) : inMonth ? p.text : p.muted.opacity(0.6))
+                    .foregroundStyle(isSel ? p.onAccent : inMonth ? p.text : p.muted.opacity(0.6))
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(isSel ? p.accent : isToday ? p.selected : .clear))
                 HStack(spacing: 3) {
@@ -124,7 +124,8 @@ public struct CalendarView: View {
 
     @ViewBuilder func items(on d: CalendarDate) -> some View {
         let events = filter != .tasks ? model.workspace.events(on: d) : []
-        let tasks = filter != .events ? model.tasks.filter { !$0.completed && $0.dueDate == d } : []
+        // A stable order (title, then id): the store's order is not.
+        let tasks = filter != .events ? model.tasks.filter { !$0.completed && $0.dueDate == d }.sorted { ($0.title, $0.id) < ($1.title, $1.id) } : []
         if events.isEmpty && tasks.isEmpty {
             Text("Nothing planned").font(.subheadline).foregroundStyle(p.muted).padding(.vertical, Space.s)
         }
