@@ -3,7 +3,6 @@
 # `xcodebuild test -project HeyGendaMac.xcodeproj -scheme HeyGendaMac -destination platform=macOS`.
 name: HeyGendaMac
 options:
-  bundleIdPrefix: com.alondra1
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
