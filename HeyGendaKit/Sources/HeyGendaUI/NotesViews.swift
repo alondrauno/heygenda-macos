@@ -307,7 +307,12 @@ public struct NoteScreen: View {
                         .padding(.horizontal, Space.l).padding(.vertical, 6)
                     }
                 }
-                if let editor {
+                if let problem = model.notesProblem {
+                    // Notes cannot start (T21): say so instead of an empty editor; To-do is not affected.
+                    EmptyState(symbol: "exclamationmark.triangle", title: "Notes could not start", message: problem)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("notes-problem")
+                } else if let editor {
                     EditorWebView(controller: editor)
                         .background(p.chrome)
                 } else {
@@ -351,6 +356,8 @@ public struct NoteScreen: View {
             let c = EditorController(model: model, touch: touch)
             c.onPickImage = { [touch] in if touch { pickingPhoto = true } else { pickingFile = true } }
             editor = c
+            // Turning Notes off saves what is typed here first (T10).
+            model.saveOpenNote = { [weak c] in await c?.flush() }
         }
         editor?.open(note)
     }

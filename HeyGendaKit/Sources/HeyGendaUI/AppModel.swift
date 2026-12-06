@@ -98,7 +98,9 @@ public final class AppModel {
     /// `root` holds the partitions; `now` and `zone` are fixed for screenshots and UI tests.
     /// `features`: the modules for this run only, never saved (screenshots and UI tests); nil uses the saved choice.
     public init(root: URL, environment: BuildEnvironment, secrets: SecretStore, prefs: UserDefaults = .standard,
-                now: (() -> Date)? = nil, zone: TimeZone = .current, features sessionFeatures: FeatureState? = nil) {
+                now: (() -> Date)? = nil, zone: TimeZone = .current, features sessionFeatures: FeatureState? = nil,
+                notesEditorDirectory: URL? = NotesEditorFiles.bundled) {
+        self.notesEditorDirectory = notesEditorDirectory
         self.environment = environment
         self.prefs = prefs
         self.secrets = secrets
@@ -129,7 +131,8 @@ public final class AppModel {
         sync = SyncEngine(workspace: ws, api: client)
         session = api.session
         workspace.ensureDefaultList()
-        workspace.purgeOldTrash()
+        // Emptying old notes from Trash is Notes work: only while Notes is on (Todo-first desktop spec LIFE-01, T20).
+        if notesOn { workspace.purgeOldTrash() }
         observe()
         reload()
         Task { await configureSync() }
@@ -221,12 +224,31 @@ public final class AppModel {
     /// Turns an optional module on or off for this macOS user, at once (no restart). Off hides it and stops its work
     /// (Notes: no picture downloads); nothing is deleted, and on again brings everything back.
     public func setModule(_ module: OptionalModule, on: Bool) {
+        Task { await switchModule(module, on: on) }
+    }
+
+    /// Saves the note open in the editor (the notes view registers it while it shows a note). Called before Notes is
+    /// turned off, so nothing typed is lost (spec SET-03, T10).
+    public var saveOpenNote: (@MainActor () async -> Void)?
+
+    /// ``setModule(_:on:)`` that finishes when the change is in effect. Turning Notes off saves the open note first.
+    public func switchModule(_ module: OptionalModule, on: Bool) async {
         guard optionalModulesSupported, features.isOn(module) != on || features.origin == .recovered else { return }
+        if module == .notes, !on, let saveOpenNote { await saveOpenNote() }
         features = features.with(module, on, origin: features.origin == .session ? .session : .settings)
         if features.origin != .session { FeatureStore(prefs: prefs).save(features) }
         if case .note = route, !notesOn { route = nil }
-        let active = notesOn
-        Task { await sync.setNotesActive(active) }
+        await sync.setNotesActive(notesOn)
+    }
+
+    /// Where the notes editor's files are (a test points elsewhere to simulate a damaged app).
+    let notesEditorDirectory: URL?
+
+    /// Notes is on but cannot start (spec SET-02, T21): what the user is told, or nil. To-do is not affected; Settings →
+    /// Features offers to turn Notes off.
+    public var notesProblem: String? {
+        guard notesOn, let missing = NotesEditorFiles.problem(in: notesEditorDirectory) else { return nil }
+        return "Notes could not start: \(missing) Reinstall Hey Genda to repair it, or turn Notes off in Settings → Features. To-do works as usual."
     }
 
     /// The first-run setup's choice (Choose your features). Never called again once chosen.

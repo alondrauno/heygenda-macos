@@ -17,6 +17,9 @@ struct LaunchOptions {
     let settingsPage: SettingsPage?
     /// HEYGENDA_FEATURES=todo|mail|notes (comma separated): the modules of a fixtures run. Fixtures show all by default.
     let features: FeatureState?
+    /// HEYGENDA_PROFILE=<name> (letters, digits, dashes): a clean first launch for UI tests, with empty data and
+    /// preferences of its own under that name, so a test can start the same profile again (restart). Never the user's.
+    let profile: String?
 
     /// Read from the environment (HEYGENDA_*), never from arguments: AppKit opens bare arguments as documents.
     static let current: LaunchOptions = {
@@ -27,7 +30,8 @@ struct LaunchOptions {
                              select: env["HEYGENDA_SELECT"], screenshot: env["HEYGENDA_SCREENSHOT"].map { URL(fileURLWithPath: $0) },
                              size: size ?? CGSize(width: 1440, height: 900),
                              settingsPage: env["HEYGENDA_SETTINGS"].flatMap { s in SettingsPage.allCases.first { $0.rawValue.lowercased().hasPrefix(s.lowercased()) } },
-                             features: env["HEYGENDA_FEATURES"].flatMap { FeatureFile.parseModuleList($0, origin: .session) })
+                             features: env["HEYGENDA_FEATURES"].flatMap { FeatureFile.parseModuleList($0, origin: .session) },
+                             profile: env["HEYGENDA_PROFILE"].flatMap { $0.range(of: "^[A-Za-z0-9-]{1,64}$", options: .regularExpression) != nil ? $0 : nil })
     }()
 }
 
@@ -85,6 +89,12 @@ struct HeyGendaMacApp: App {
             Fixtures.seed(model.workspace)
             model.reload()
             contacts = FixtureContacts(Fixtures.contacts)
+        } else if let profile = options.profile {
+            // The real first-run decision (FeatureBootstrap) on empty storage; in-memory secrets, no device contacts.
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("heygenda-uitest-\(profile)")
+            let prefs = UserDefaults(suiteName: "heygenda.uitest.\(profile)")!
+            model = AppModel(root: root, environment: .current(platform: "macos"), secrets: MemorySecrets(), prefs: prefs)
+            contacts = FixtureContacts([])
         } else {
             let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Alondra1 Dev")
             model = AppModel(root: support, environment: .current(platform: "macos"), secrets: KeychainSecrets(service: "com.alondra1.mac.dev"))

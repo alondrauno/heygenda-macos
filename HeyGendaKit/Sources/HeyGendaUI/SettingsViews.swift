@@ -111,6 +111,9 @@ struct FeaturesSettings: View {
                               : "Create and organize standalone notes. Your notes stay on this Mac and in your account while Notes is off; task notes are part of To-do.")
                 }
                 .accessibilityIdentifier("FeatureNotes")
+                if let problem = model.notesProblem {
+                    Text(problem).font(.callout).foregroundStyle(p.muted).accessibilityIdentifier("FeatureNotesProblem")
+                }
             }
         }
         .formStyle(.grouped)
