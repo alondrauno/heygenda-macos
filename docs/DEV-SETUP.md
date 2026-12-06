@@ -16,14 +16,14 @@ fixed clock, in-memory secrets). Other launch variables: `HEYGENDA_THEME=light|d
 
 ## Cloud (DEV only)
 
-The app is fully usable without an account. Sign-in uses the signed DEV discovery (`config.alondra1.dev`, key
+The app is fully usable without an account. Sign-in uses the signed DEV discovery (`config.heygenda.dev`, key
 `dev-2026-1`) and is offered under Settings → Account & Cloud. To use a local backend instead:
 
 ```sh
 HEYGENDA_API_BASE_URL=http://127.0.0.1:18080 swift run HeyGendaMac
 ```
 
-Only loopback addresses and `*.alondra1.dev` API hosts are accepted. Codes from the devserver are in `<dir>/codes.json`.
+Only loopback addresses and `*.heygenda.dev` API hosts (and the former `*.alondra1.dev`) are accepted. Codes from the devserver are in `<dir>/codes.json`.
 Never put credentials in `.env` or the repository; tokens are stored in the login Keychain
 (service `com.alondra1.mac.dev`). Local data: `~/Library/Containers/com.alondra1.mac.dev/Data/Library/Application
 Support/Alondra1 Dev` (sandboxed build) or `~/Library/Application Support/Alondra1 Dev` (`swift run`).

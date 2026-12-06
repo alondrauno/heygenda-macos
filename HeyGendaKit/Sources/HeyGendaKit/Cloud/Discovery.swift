@@ -34,7 +34,7 @@ public enum Discovery {
 
     /// Public keys of the dev environment (heygenda-infra discovery/trust/dev.json). Public, safe to embed.
     public static let devTrust = [TrustedKey(keyId: "dev-2026-1", environment: "dev", publicKeyBase64: "9866fABqc4F5q2wLZ2WgMZ0KF5AUZwXepQo5KYqGCSw=")]
-    public static let devSources = [URL(string: "https://config.alondra1.dev/manifest.json")!, URL(string: "https://config2.alondra1.dev/manifest.json")!]
+    public static let devSources = [URL(string: "https://config.heygenda.dev/manifest.json")!, URL(string: "https://config2.heygenda.dev/manifest.json")!]
 
     static let maxBytes = 64 * 1024
     static let maxValidity: TimeInterval = 90 * 86_400

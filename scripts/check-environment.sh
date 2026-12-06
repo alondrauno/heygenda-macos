@@ -7,5 +7,5 @@ if grep -rIl -E 'config2?\.heygenda\.com|(^|[^.a-z0-9-])api\.heygenda\.com|-api\
    strings -a "$APP/Contents/MacOS/HeyGendaMac" | grep -E 'config2?\.heygenda\.com|https://([a-z0-9-]+-)?api\.heygenda\.com' >/dev/null; then
   echo "Production endpoint found in a DEV build" >&2; exit 1
 fi
-strings -a "$APP/Contents/MacOS/HeyGendaMac" | grep -q 'config.alondra1.dev' || { echo "Dev discovery source missing" >&2; exit 1; }
+strings -a "$APP/Contents/MacOS/HeyGendaMac" | grep -q 'config.heygenda.dev' || { echo "Dev discovery source missing" >&2; exit 1; }
 echo "Environment check passed: dev only"
