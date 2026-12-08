@@ -65,6 +65,7 @@ public struct PlannedView: View {
             }
         }
         .padding(.top, compact ? Space.s : Space.l)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: Toolbar
@@ -80,6 +81,7 @@ public struct PlannedView: View {
                     ForEach(PlannedCalendar.Mode.allCases) { m in Text(m.title).tag(m) }
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
                 .frame(maxWidth: compact ? .infinity : 180)
                 .accessibilityIdentifier("planned-mode")
                 if !compact { Spacer(); filters }
@@ -96,6 +98,7 @@ public struct PlannedView: View {
                     .frame(minHeight: size)
                 DatePicker("Go to date", selection: Binding(get: { day.startOfDay(in: model.zone) }, set: { date = CalendarDate($0, in: model.zone) }), displayedComponents: .date)
                     .labelsHidden()
+                    .environment(\.timeZone, model.zone) // the app's zone, so the picker shows the same day
                     .accessibilityLabel("Go to date")
             }
             .foregroundStyle(p.text)
@@ -206,7 +209,8 @@ public struct PlannedView: View {
             Spacer(minLength: 0)
         }
         .padding(3)
-        .frame(maxWidth: .infinity, minHeight: compact ? 84 : 72, maxHeight: .infinity, alignment: .topLeading)
+        // Desktop cells share the height so the whole 4–6 week grid fits the window (AL1-SPEC-0024 §6.1).
+        .frame(maxWidth: .infinity, minHeight: compact ? 84 : 40, maxHeight: .infinity, alignment: .topLeading)
         .background(isSel ? p.selected : weekend || !inMonth ? p.raised : p.panel)
         .overlay { if isSel { Rectangle().stroke(p.accent, lineWidth: 1.5) } }
     }
