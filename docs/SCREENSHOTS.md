@@ -21,6 +21,10 @@ scripts/screenshots.sh     # needs a logged-in macOS session; each shot shows a 
 
 Screens: My Day, Planned, a list, task detail with attachment and tags, notes list, notes editor with table and
 picture, calendar month, contacts, search, Mail (not available state), Settings → Account & Cloud (sign-in),
-Settings → Tags. Plan for me needs a signed-in DEV account and is not captured.
+Settings → Tags, Settings → About (bird and two-tone wordmark, AL1-SPEC-0026). Plan for me needs a signed-in DEV
+account and is not captured. The first-run welcome is a sheet (a separate window, not part of the window capture); the
+XCUITest `FirstLaunchUITests` covers it. Mac App Store screenshots are not prepared: the CI captures are 1440 × 640 px
+(the window size that fits GitHub's macOS runners), not an App Store size (16:10, e.g. 2880 × 1800), and there is no
+App Store release (D-024).
 
 The landing repository (heygenda-www) is not modified; pick images from the index for landing use.
