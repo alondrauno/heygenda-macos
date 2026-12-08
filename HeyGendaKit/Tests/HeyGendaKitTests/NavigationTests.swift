@@ -78,6 +78,8 @@ struct NavOrderTests {
 
     @Test func movesListsWithinAndBetweenGroupsAndKeepsEverythingElse() throws {
         let ws = try memoryWorkspace()
+        ws.ensureDefaultList()
+        ws.store.setValue("1", for: Store.recordsChangesKey) // Cloud Sync set up: edits enter the outbox
         let a = try ws.addList(name: "A")
         let b = try ws.addList(name: "B")
         let c = try ws.addList(name: "C")
