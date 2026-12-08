@@ -33,7 +33,7 @@ class BrandAssetsTest(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest, f"{rel} is not generated/{source}")
 
     def test_no_other_logo_or_banner_images(self) -> None:
-        # Outdated artwork (the retired "Alondra" banner) must not come back next to the pinned assets.
+        # Outdated artwork (the retired pre-D-027 banner) must not come back next to the pinned assets.
         images = {p.relative_to(ROOT).as_posix() for p in (ROOT / "docs/images").glob("*.png")}
         self.assertEqual(images, {r for r in PINNED if r.startswith("docs/images/")})
 
