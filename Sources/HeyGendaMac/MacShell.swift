@@ -107,7 +107,7 @@ struct MacShell: View {
             HStack(spacing: 8) {
                 // Compact chrome shows the two-tone wordmark only (D-029); the bird is the Dock icon and the welcome.
                 Wordmark(size: 17)
-                Text("Dev").font(.caption).padding(.horizontal, 6).padding(.vertical, 2)
+                Text("Dev").font(.caption).fixedSize().padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(p.selected)).foregroundStyle(p.accent)
                     .accessibilityLabel("Development version")
             }
