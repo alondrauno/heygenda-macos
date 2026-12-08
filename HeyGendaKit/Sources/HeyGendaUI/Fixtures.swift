@@ -32,6 +32,9 @@ public enum Fixtures {
         let travel = try! ws.createTag(name: "Travel", color: "blue")
         let focus = try! ws.createTag(name: "Focus", color: "purple")
         let family = try! ws.createTag(name: "Family", color: "green")
+        // Color tags (AL1-SPEC-0023 §6): ordinary tags named after a palette color paint the task's label.
+        let red = try! ws.createTag(name: "Red")
+        let green = try! ws.createTag(name: "green")
 
         var agenda = try! ws.addTask(title: "Send the workshop agenda", listId: launch.id, myDay: true, due: d(0))
         agenda.dueTime = LocalTime(hour: 16, minute: 0)
@@ -50,10 +53,12 @@ public enum Fixtures {
         try? ws.assign(tagId: travel.id, objectType: "task", ref: passport.id)
         var plants = try! ws.addTask(title: "Water the plants", listId: inbox.id, due: d(1))
         plants.recurrence = RecurrenceRule(frequency: .weekly, interval: 1, daysOfWeek: [.tuesday, .friday], anchor: d(1)); ws.save(plants)
+        try? ws.assign(tagId: green.id, objectType: "task", ref: plants.id)
         var books = try! ws.addTask(title: "Close the books", listId: launch.id, important: true, due: today.adding(months: 1).adding(days: -today.day))
         books.recurrence = RecurrenceRule(frequency: .monthly, anchor: books.dueDate); ws.save(books)
         _ = try! ws.addTask(title: "Review the onboarding copy", listId: reviews.id, due: d(-1))
-        _ = try! ws.addTask(title: "Design review notes", listId: reviews.id, due: d(2))
+        let notes = try! ws.addTask(title: "Design review notes", listId: reviews.id, due: d(2))
+        try? ws.assign(tagId: red.id, objectType: "task", ref: notes.id)
         for item in ["Oat milk", "Lemons", "Coffee beans", "Basil"] { _ = try! ws.addTask(title: item, listId: groceries.id) }
         var gift = try! ws.addTask(title: "Birthday gift for Mia", listId: inbox.id, due: d(5)); gift.important = true; ws.save(gift)
         try? ws.assign(tagId: family.id, objectType: "task", ref: gift.id)

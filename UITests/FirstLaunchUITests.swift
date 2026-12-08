@@ -98,4 +98,26 @@ final class FirstLaunchUITests: XCTestCase {
         XCTAssertFalse(again.descendants(matching: .any).matching(identifier: "nav-view-important").firstMatch.exists, "still hidden after a restart")
         again.terminate()
     }
+
+    // AL1-SPEC-0023 §5: Planned has Month and List; the mode chosen is remembered after a restart.
+    func testPlannedSwitchesBetweenMonthAndListAndRemembersIt() {
+        let profile = "planned-\(UUID().uuidString)"
+        let app = launch(profile)
+        XCTAssertTrue(app.buttons["Start empty"].waitForExistence(timeout: 30))
+        app.buttons["Start empty"].click()
+        XCTAssertTrue(waitGone(app.staticTexts["Welcome to Hey Genda"]), "the welcome closes")
+        let planned = app.descendants(matching: .any).matching(identifier: "nav-view-planned").firstMatch
+        XCTAssertTrue(planned.waitForExistence(timeout: 10))
+        planned.click()
+        XCTAssertTrue(app.buttons["Previous month"].waitForExistence(timeout: 5), "Month is the Mac's first mode")
+        app.radioButtons["List"].click()
+        XCTAssertTrue(app.buttons["Previous day"].waitForExistence(timeout: 5), "List moves by day")
+        app.terminate()
+        let again = launch(profile)
+        let planned2 = again.descendants(matching: .any).matching(identifier: "nav-view-planned").firstMatch
+        XCTAssertTrue(planned2.waitForExistence(timeout: 30))
+        planned2.click()
+        XCTAssertTrue(again.buttons["Previous day"].waitForExistence(timeout: 5), "List is remembered")
+        again.terminate()
+    }
 }

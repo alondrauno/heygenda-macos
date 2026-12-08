@@ -36,8 +36,8 @@
   },
   "tags": {
     "$comment": "The per-theme tag palette shared with heygenda-windows, heygenda-web and heygenda-android (their design/token-map.json 'tags'), 3:1 on the panel. Candidate group 'tag' (owner approval pending).",
-    "light": {"gray": "#6B7280", "red": "#C62828", "orange": "#C25400", "yellow": "#9A7400", "green": "#2E7D32", "teal": "#00796B", "blue": "#2F6FDE", "purple": "#7B3FC4", "pink": "#C2185B"},
-    "dark": {"gray": "#A0A7B3", "red": "#EF6B6B", "orange": "#F0A640", "yellow": "#E6C84F", "green": "#6FCF74", "teal": "#4FC3B5", "blue": "#6C9CF0", "purple": "#B28CF0", "pink": "#F06BA5"}
+    "light": {"gray": "#6B7280", "red": "#C62828", "orange": "#C25400", "yellow": "#9A7400", "green": "#2E7D32", "teal": "#00796B", "blue": "#2F6FDE", "purple": "#7B3FC4", "pink": "#C2185B", "cyan": "#00838F", "black": "#23232B"},
+    "dark": {"gray": "#A0A7B3", "red": "#EF6B6B", "orange": "#F0A640", "yellow": "#E6C84F", "green": "#6FCF74", "teal": "#4FC3B5", "blue": "#6C9CF0", "purple": "#B28CF0", "pink": "#F06BA5", "cyan": "#4DD0E1", "black": "#C9CDD6"}
   },
   "sourceExceptions": [
     {"file": "HeyGendaKit/Sources/HeyGendaUI/Fixtures.swift", "contains": "CGColor(red:", "reason": "Synthetic mountain wallpaper drawn for screenshot fixtures only (HEYGENDA_FIXTURES); the approved backgrounds are pictures, not palette colors."},

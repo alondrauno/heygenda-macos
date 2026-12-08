@@ -225,7 +225,12 @@ struct TodoModule: View {
                 .frame(minWidth: 200, idealWidth: 248, maxWidth: 360)
                 .padding(.trailing, 4)
             Panel {
-                TaskListView(source: shell.source, selection: Binding(get: { shell.taskSelection }, set: { shell.taskSelection = $0 }), compact: false)
+                if shell.source == .view(.planned) {
+                    // Planned: compact month with the day's agenda, or the list (AL1-SPEC-0023 §5).
+                    PlannedView(compact: false, selectedTask: shell.taskSelection) { shell.taskSelection = $0 }
+                } else {
+                    TaskListView(source: shell.source, selection: Binding(get: { shell.taskSelection }, set: { shell.taskSelection = $0 }), compact: false)
+                }
             }
             .frame(minWidth: 420)
             .padding(.horizontal, 4)

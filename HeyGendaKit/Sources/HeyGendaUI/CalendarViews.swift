@@ -139,7 +139,8 @@ public struct CalendarView: View {
         ForEach(tasks) { t in
             Button { openTask(t.id) } label: {
                 HStack(spacing: Space.s) {
-                    RoundedRectangle(cornerRadius: 2).fill(p.task).frame(width: 4, height: 30)
+                    // The task's color tag when it has one (AL1-SPEC-0024 §6.4), else the task color.
+                    RoundedRectangle(cornerRadius: 2).fill(model.colorTag(of: t).map(p.color) ?? p.task).frame(width: 4, height: 30)
                     Image(systemName: "circle").foregroundStyle(p.task)
                     VStack(alignment: .leading) {
                         Text(t.title).foregroundStyle(p.text).lineLimit(1)

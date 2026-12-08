@@ -72,7 +72,8 @@ public struct TagChip: View {
     public init(_ tag: Tag, onRemove: (() -> Void)? = nil) { self.tag = tag; self.onRemove = onRemove }
     public var body: some View {
         HStack(spacing: 4) {
-            Circle().fill(p.tag(tag.color)).frame(width: 7, height: 7)
+            // The tag's own color, else the color its name stands for (a "red" tag is red, AL1-SPEC-0023 §6).
+            Circle().fill(p.tag(tag.color ?? ColorTag(tagName: tag.name)?.rawValue)).frame(width: 7, height: 7)
             Text("#" + tag.name).font(.caption).foregroundStyle(p.text)
             if let onRemove {
                 Button(action: onRemove) { Image(systemName: "xmark").appFont(9, .bold) }
@@ -114,7 +115,8 @@ public struct TaskRow: View {
         .padding(.trailing, 4)
         .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(selected ? p.selected : p.panel))
         .overlay(alignment: .leading) {
-            if let c = list?.color.flatMap(Color.init(hexString:)) {
+            // Accent: the task's color tag, then the list's own color, then none (AL1-SPEC-0024 §6.4).
+            if let c = model.colorTag(of: task).map(p.color) ?? list?.color.flatMap(Color.init(hexString:)) {
                 RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 3).padding(.vertical, 10)
             }
         }

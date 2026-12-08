@@ -83,7 +83,8 @@ public struct Palette: Sendable {
     }
 
     /// Tag colors: the per-theme tag palette shared with Windows, Web and Android (3:1 on the panel); never meaning alone
-    /// (the name is always shown).
+    /// (the name is always shown). Cyan and black complete the color-tag palette (AL1-SPEC-0023 §6); black is light in
+    /// the dark theme so it stays visible.
     public func tag(_ name: String?) -> Color {
         switch name {
         case "gray": return Color(hex: isDark ? 0xA0A7B3 : 0x6B7280)
@@ -95,6 +96,8 @@ public struct Palette: Sendable {
         case "blue": return Color(hex: isDark ? 0x6C9CF0 : 0x2F6FDE)
         case "purple": return Color(hex: isDark ? 0xB28CF0 : 0x7B3FC4)
         case "pink": return Color(hex: isDark ? 0xF06BA5 : 0xC2185B)
+        case "cyan": return Color(hex: isDark ? 0x4DD0E1 : 0x00838F)
+        case "black": return Color(hex: isDark ? 0xC9CDD6 : 0x23232B)
         default: return muted
         }
     }
