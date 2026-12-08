@@ -217,11 +217,12 @@ struct TodoModule: View {
     @Environment(AppModel.self) var model
     @Environment(ShellState.self) var shell
     @Environment(\.palette) var p
+    @Environment(\.openSettings) var openSettings
 
     var body: some View {
         HSplitView {
             Panel { sidebar }
-                .frame(minWidth: 220, idealWidth: 260, maxWidth: 360)
+                .frame(minWidth: 200, idealWidth: 248, maxWidth: 360)
                 .padding(.trailing, 4)
             Panel {
                 TaskListView(source: shell.source, selection: Binding(get: { shell.taskSelection }, set: { shell.taskSelection = $0 }), compact: false)
@@ -237,77 +238,12 @@ struct TodoModule: View {
         .onDeleteCommand { if let id = shell.taskSelection, let t = model.task(id) { model.delete(t); shell.taskSelection = nil } }
     }
 
+    /// AL1-SPEC-0024 §4: views, My lists and groups, Shared lists, Plan for me, More views (HeyGendaUI TodoNavigation).
     var sidebar: some View {
-        let counts = model.counts()
-        let listCounts = TaskRules.listCounts(model.tasks)
-        return List(selection: Binding(get: { shell.source }, set: { if let s = $0 { shell.source = s; shell.taskSelection = nil } })) {
-            ForEach([SmartView.myDay, .important, .planned, .upcoming, .overdue, .all, .completed, .unscheduled]) { v in
-                row(v.symbol, v.title, v == .completed ? 0 : counts[v] ?? 0, tint: v == .overdue && (counts[v] ?? 0) > 0 ? p.overdue : nil).tag(TaskSource.view(v))
-            }
-            Section("Lists") {
-                ForEach(model.lists.filter { l in l.groupId.map { g in !model.groups.contains { $0.id == g } } ?? true }) { l in
-                    listRow(l, listCounts[l.id] ?? 0)
-                }
-                ForEach(model.groups) { g in
-                    DisclosureGroup(isExpanded: Binding(get: { !g.collapsed }, set: { model.workspace.setCollapsed(g.id, !$0) })) {
-                        ForEach(model.lists.filter { $0.groupId == g.id }) { l in listRow(l, listCounts[l.id] ?? 0) }
-                    } label: { Text(g.name).fontWeight(.semibold) }
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button { model.attempt { let l = try model.workspace.addList(name: "Untitled list"); shell.source = .list(l.id) } } label: { Label("New list", systemImage: "plus") }
-                    .buttonStyle(.plain)
-                Spacer()
-                Menu {
-                    Button("New group") { model.attempt { _ = try model.workspace.addGroup(name: "New group") } }
-                    Button("Manage lists…") { shell.source = .view(.all) }
-                } label: { Image(systemName: "folder.badge.plus") }
-                    .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Groups")
-            }
-            .foregroundStyle(p.accent).padding(12)
-        }
-    }
-
-    func row(_ symbol: String, _ title: String, _ count: Int, tint: Color? = nil) -> some View {
-        HStack {
-            Image(systemName: symbol).foregroundStyle(tint ?? p.accent).frame(width: 20)
-            Text(title).foregroundStyle(p.text)
-            Spacer()
-            if count > 0 { Text("\(count)").foregroundStyle(tint ?? p.muted).monospacedDigit() }
-        }
-        .padding(.vertical, 3)
-    }
-
-    func listRow(_ l: TaskList, _ count: Int) -> some View {
-        row(l.isDefault ? "house" : "list.bullet", l.name, count, tint: l.color.flatMap(Color.init(hexString:)))
-            .tag(TaskSource.list(l.id))
-            .dropDestination(for: String.self) { ids, _ in
-                for id in ids { if var t = model.task(id) { t.listId = l.id; model.workspace.save(t) } }
-                return !ids.isEmpty
-            }
-            .contextMenu { ListContextMenu(list: l) }
-    }
-}
-
-struct ListContextMenu: View {
-    @Environment(AppModel.self) var model
-    let list: TaskList
-    @State private var name = ""
-    var body: some View {
-        if !list.isDefault {
-            Button("Move up") { model.workspace.moveList(list.id, by: -1) }
-            Button("Move down") { model.workspace.moveList(list.id, by: 1) }
-            Menu("Group") {
-                ForEach(model.groups) { g in Button(g.name) { var x = list; x.groupId = g.id; model.workspace.save(x) } }
-                Button("No group") { var x = list; x.groupId = nil; model.workspace.save(x) }
-            }
-            Divider()
-            Button("Delete list (tasks move to Tasks)", role: .destructive) { model.attempt { try model.workspace.deleteList(list.id, moveTasksToDefault: true) } }
-        }
+        TodoNavigation(selected: shell.source, touch: false,
+                       open: { s in if s != shell.source { shell.source = s; shell.taskSelection = nil } },
+                       plan: { shell.showPlan = true },
+                       settings: { page in model.settingsRequest = page; openSettings() })
     }
 }
 

@@ -89,6 +89,61 @@ public final class Workspace: @unchecked Sendable {
         }
     }
 
+    /// The lists shown in one place of the navigation: a group's lists, or (nil) the lists in no existing group.
+    public func lists(inGroup groupId: String?) -> [TaskList] {
+        let groupIds = Set(groups().map(\.id))
+        return lists().filter { l in
+            let scope = l.groupId.flatMap { groupIds.contains($0) ? $0 : nil }
+            return scope == groupId
+        }
+    }
+
+    /// Moves a list into a group (nil: no group) just before `beforeId` among that group's lists (nil: at the end), in one
+    /// write that renumbers only the lists whose `position` changes (AL1-SPEC-0024 §4.2). A group that does not exist
+    /// means no group, so a list is never hidden. The default list does not move; nothing is placed before it.
+    public func moveList(_ id: String, toGroup groupId: String?, before beforeId: String?) {
+        guard var list = list(id), !list.isDefault else { return }
+        let groupIds = Set(groups().map(\.id))
+        let target = groupId.flatMap { groupIds.contains($0) ? $0 : nil }
+        let oldScope = list.groupId.flatMap { groupIds.contains($0) ? $0 : nil }
+        list.groupId = target
+        let scope = lists(inGroup: target).filter { $0.id != id && !$0.isDefault } + [list]
+        let before = scope.contains(where: { $0.id == beforeId }) ? beforeId : nil
+        let changes = Dictionary(NavOrder.positionsAfterMove(scope.map { ($0.id, $0.position) }, id: id, before: before).map { ($0.id, $0.position) },
+                                 uniquingKeysWith: { a, _ in a })
+        try? store.write { db in
+            for var l in scope {
+                let position = changes[l.id]
+                let moved = l.id == id && oldScope != target
+                guard position != nil || moved else { continue }
+                if let position { l.position = position }
+                try Store.put(.list, l.json, in: db)
+            }
+        }
+    }
+
+    /// Places a group just before `beforeId` among the groups (nil: at the end).
+    public func moveGroup(_ id: String, before beforeId: String?) {
+        let all = groups()
+        let changes = NavOrder.positionsAfterMove(all.map { ($0.id, $0.position) }, id: id, before: beforeId)
+        guard !changes.isEmpty else { return }
+        try? store.write { db in
+            for c in changes {
+                guard var g = all.first(where: { $0.id == c.id }) else { continue }
+                g.position = c.position
+                try Store.put(.group, g.json, in: db)
+            }
+        }
+    }
+
+    /// Renames a list or group (trimmed, 1–200 characters).
+    public func rename(listOrGroup id: String, to name: String) throws {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.count <= 200 else { throw WorkspaceError("Enter a name (up to 200 characters).") }
+        if var l = list(id) { l.name = clean; save(l) }
+        else if var g = store.get(ListGroup.self, id) { g.name = clean; save(g) }
+    }
+
     /// Deletes a list: its tasks move to the default list (recommended) or are deleted. The default list stays.
     public func deleteList(_ id: String, moveTasksToDefault: Bool) throws {
         guard let list = list(id) else { return }

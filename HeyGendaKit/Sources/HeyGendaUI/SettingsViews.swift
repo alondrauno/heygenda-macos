@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 public enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     case features = "Features"
-    case account = "Account & Cloud", syncIssues = "Sync issues", appearance = "Appearance", general = "General"
+    case account = "Account & Cloud", syncIssues = "Sync issues", appearance = "Appearance", general = "General", navigation = "Navigation"
     case tags = "Tags", notifications = "Notifications", usage = "Plans & usage", privacy = "Privacy & data", about = "About"
     public var id: String { rawValue }
     /// The pages of this app: Features only where there are optional modules (the Mac).
@@ -16,6 +16,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         case .syncIssues: return "exclamationmark.arrow.triangle.2.circlepath"
         case .appearance: return "paintpalette"
         case .general: return "gearshape"
+        case .navigation: return "sidebar.left"
         case .tags: return "tag"
         case .notifications: return "bell"
         case .usage: return "chart.bar"
@@ -34,6 +35,13 @@ public struct SettingsView: View {
 
     public init(compact: Bool, page: SettingsPage? = nil) { self.compact = compact; _page = State(initialValue: page) }
 
+    /// Shows the page another part of the app asked for (Settings → Navigation from the navigation's menu).
+    func takeRequest() {
+        guard let r = model.settingsRequest else { return }
+        page = r
+        model.settingsRequest = nil
+    }
+
     public var body: some View {
         if compact {
             List {
@@ -47,6 +55,8 @@ public struct SettingsView: View {
             NavigationSplitView {
                 List(SettingsPage.pages(model), selection: $page) { pg in Label(pg.rawValue, systemImage: pg.symbol).tag(pg) }
                     .navigationSplitViewColumnWidth(200)
+                    .onAppear { takeRequest() }
+                    .onChange(of: model.settingsRequest) { _, _ in takeRequest() }
             } detail: {
                 SettingsPageView(page: page ?? .account).navigationTitle((page ?? .account).rawValue)
             }
@@ -70,6 +80,7 @@ public struct SettingsPageView: View {
         case .syncIssues: SyncIssuesView()
         case .appearance: AppearanceSettings()
         case .general: GeneralSettings()
+        case .navigation: NavigationSettings()
         case .tags: TagsSettings()
         case .notifications: NotificationSettings()
         case .usage: UsageSettings()

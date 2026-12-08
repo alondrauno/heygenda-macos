@@ -165,6 +165,12 @@ struct AppCommands: Commands {
             Divider()
             Button("My Day") { shell.module = .todo; shell.source = .view(.myDay) }.keyboardShortcut("d", modifiers: [.command, .option])
             Button("Planned") { shell.module = .todo; shell.source = .view(.planned) }.keyboardShortcut("p", modifiers: [.command, .option])
+            Divider()
+            // Keyboard alternative to dragging lists (AL1-SPEC-0024 §4.2): moves the open list within its group.
+            Button("Move List Up") { if case .list(let id) = shell.source, let l = model.list(id) { model.stepList(l, by: -1) } }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+            Button("Move List Down") { if case .list(let id) = shell.source, let l = model.list(id) { model.stepList(l, by: 1) } }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
         }
         CommandMenu("Task") {
             Button("Complete") { if let id = shell.taskSelection, let t = model.task(id) { model.complete(t) } }.keyboardShortcut(.return, modifiers: .command)

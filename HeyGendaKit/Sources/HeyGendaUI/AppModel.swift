@@ -70,6 +70,10 @@ public final class AppModel {
     public var lockScreenPrivacy: Bool { didSet { prefs.set(lockScreenPrivacy, forKey: "lockScreenPrivacy"); notifier.privacy = lockScreenPrivacy } }
     public var onboarded: Bool { didSet { prefs.set(onboarded, forKey: "onboarded") } }
     public var sortByView: [String: TaskSort] = [:]
+    /// Navigation preferences (AL1-SPEC-0024 §4): pinned, hidden and More views; kept on this device.
+    public var nav: NavPrefs { didSet { if nav != oldValue { prefs.set(nav.encoded(), forKey: NavPrefs.storageKey) } } }
+    /// A Settings page to show next (set before opening the Settings window, e.g. from the navigation's menu).
+    public var settingsRequest: SettingsPage?
 
     // Optional modules (Todo-first desktop spec): Mail and Notes on the Mac, chosen per macOS user; none on iOS.
     /// The Mac has optional modules; iOS has To-do only (no standalone Notes or Mail, no Features page).
@@ -110,6 +114,7 @@ public final class AppModel {
         showBackground = prefs.object(forKey: "showBackground") as? Bool ?? true
         lockScreenPrivacy = prefs.object(forKey: "lockScreenPrivacy") as? Bool ?? true
         onboarded = prefs.bool(forKey: "onboarded")
+        nav = NavPrefs.decode(prefs.data(forKey: NavPrefs.storageKey))
         partitions = Partitions(root: root)
         notifier = NotificationScheduler()
         notifier.privacy = prefs.object(forKey: "lockScreenPrivacy") as? Bool ?? true

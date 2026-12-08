@@ -72,4 +72,30 @@ final class FirstLaunchUITests: XCTestCase {
         XCTAssertFalse(again.buttons["Mail"].exists)
         again.terminate()
     }
+
+    // AL1-SPEC-0024 §4: My Day, Important and Planned first, the other views under More views (collapsed); hiding a
+    // view from its context menu lasts across a restart, and Settings → Navigation brings it back.
+    func testNavigationShowsThreeViewsFirstAndRemembersAHiddenView() {
+        let profile = "nav-\(UUID().uuidString)"
+        let app = launch(profile)
+        XCTAssertTrue(app.buttons["Start empty"].waitForExistence(timeout: 30))
+        app.buttons["Start empty"].click()
+        XCTAssertTrue(waitGone(app.staticTexts["Welcome to Hey Genda"]), "the welcome closes")
+        let row = { (key: String) in app.descendants(matching: .any).matching(identifier: "nav-view-\(key)").firstMatch }
+        for key in ["myday", "important", "planned"] { XCTAssertTrue(row(key).waitForExistence(timeout: 10), key) }
+        XCTAssertFalse(row("upcoming").exists, "Upcoming waits under More views")
+        XCTAssertTrue(app.staticTexts["My lists"].exists, "My lists heading")
+        XCTAssertTrue(app.staticTexts["More views"].exists, "More views")
+
+        row("important").rightClick()
+        XCTAssertTrue(app.menuItems["Hide"].waitForExistence(timeout: 5))
+        app.menuItems["Hide"].click()
+        XCTAssertTrue(waitGone(row("important")), "Important is hidden")
+
+        app.terminate()
+        let again = launch(profile)
+        XCTAssertTrue(again.descendants(matching: .any).matching(identifier: "nav-view-myday").firstMatch.waitForExistence(timeout: 30))
+        XCTAssertFalse(again.descendants(matching: .any).matching(identifier: "nav-view-important").firstMatch.exists, "still hidden after a restart")
+        again.terminate()
+    }
 }
