@@ -37,13 +37,13 @@ struct ColorTagTests {
 @Suite("Planned month and agenda")
 struct PlannerTests {
     @Test func laysOutFourFiveOrSixWeeksWithTheFirstWeekday() {
-        #expect(Planner.monthWeeks(d("2026-02-10"), firstWeekday: 1).count == 4) // February 2026 starts on Sunday
-        #expect(Planner.monthWeeks(d("2026-02-10"), firstWeekday: 2).count == 5)
-        #expect(Planner.monthWeeks(d("2026-08-10"), firstWeekday: 1).count == 6) // Saturday the 1st, 31 days
-        #expect(Planner.monthWeeks(d("2026-12-08"), firstWeekday: 2)[0][0] == d("2026-11-30"))
-        #expect(Planner.monthWeeks(d("2026-12-08"), firstWeekday: 1)[0][0] == d("2026-11-29"))
-        #expect(Planner.monthWeeks(d("2028-02-15"), firstWeekday: 2).flatMap { $0 }.contains(d("2028-02-29")))
-        let r = Planner.monthRange(d("2026-12-08"), firstWeekday: 2)
+        #expect(PlannedCalendar.monthWeeks(d("2026-02-10"), firstWeekday: 1).count == 4) // February 2026 starts on Sunday
+        #expect(PlannedCalendar.monthWeeks(d("2026-02-10"), firstWeekday: 2).count == 5)
+        #expect(PlannedCalendar.monthWeeks(d("2026-08-10"), firstWeekday: 1).count == 6) // Saturday the 1st, 31 days
+        #expect(PlannedCalendar.monthWeeks(d("2026-12-08"), firstWeekday: 2)[0][0] == d("2026-11-30"))
+        #expect(PlannedCalendar.monthWeeks(d("2026-12-08"), firstWeekday: 1)[0][0] == d("2026-11-29"))
+        #expect(PlannedCalendar.monthWeeks(d("2028-02-15"), firstWeekday: 2).flatMap { $0 }.contains(d("2028-02-29")))
+        let r = PlannedCalendar.monthRange(d("2026-12-08"), firstWeekday: 2)
         #expect(r.lowerBound == d("2026-11-30") && r.upperBound == d("2027-01-03"))
     }
 
@@ -57,36 +57,36 @@ struct PlannerTests {
             task("undated"),
             task("done", due: "2026-12-08", completed: true),
         ]
-        #expect(Planner.entries(tasks, from: d("2026-12-01"), to: d("2026-12-31"), includeCompleted: false).map(\.task.id) == ["d", "c", "e", "a", "b"])
-        #expect(Planner.entries(tasks, from: d("2026-12-01"), to: d("2026-12-31"), includeCompleted: true).map(\.task.id).contains("done"))
+        #expect(PlannedCalendar.entries(tasks, from: d("2026-12-01"), to: d("2026-12-31"), includeCompleted: false).map(\.task.id) == ["d", "c", "e", "a", "b"])
+        #expect(PlannedCalendar.entries(tasks, from: d("2026-12-01"), to: d("2026-12-31"), includeCompleted: true).map(\.task.id).contains("done"))
     }
 
     @Test func projectsARepeatingTaskInsideTheRangeBounded() {
         let weekly = task("w", due: "2026-12-01", rule: RecurrenceRule(frequency: .weekly, anchor: d("2026-12-01")))
-        let e = Planner.entries([weekly], from: d("2026-11-30"), to: d("2027-01-03"), includeCompleted: false)
+        let e = PlannedCalendar.entries([weekly], from: d("2026-11-30"), to: d("2027-01-03"), includeCompleted: false)
         #expect(e.map(\.date) == [d("2026-12-01"), d("2026-12-08"), d("2026-12-15"), d("2026-12-22"), d("2026-12-29")])
         #expect(e.map(\.projected) == [false, true, true, true, true])
         let daily = task("d", due: "2026-01-01", rule: RecurrenceRule(frequency: .daily))
-        #expect(Planner.entries([daily], from: d("2026-01-01"), to: d("2027-12-31"), includeCompleted: false).count <= 63)
+        #expect(PlannedCalendar.entries([daily], from: d("2026-01-01"), to: d("2027-12-31"), includeCompleted: false).count <= 63)
         let ended = task("u", due: "2026-12-01", rule: RecurrenceRule(frequency: .daily, until: d("2026-12-03")))
-        #expect(Planner.entries([ended], from: d("2026-12-01"), to: d("2026-12-31"), includeCompleted: false).map(\.date) == [d("2026-12-01"), d("2026-12-02"), d("2026-12-03")])
+        #expect(PlannedCalendar.entries([ended], from: d("2026-12-01"), to: d("2026-12-31"), includeCompleted: false).map(\.date) == [d("2026-12-01"), d("2026-12-02"), d("2026-12-03")])
         var done = weekly
         done.completed = true
-        #expect(Planner.entries([done], from: d("2026-11-30"), to: d("2027-01-03"), includeCompleted: true).count == 1)
+        #expect(PlannedCalendar.entries([done], from: d("2026-11-30"), to: d("2027-01-03"), includeCompleted: true).count == 1)
     }
 
     @Test func crossesMonthAndYearBoundaries() {
         let tasks = [task("x", due: "2026-12-31"), task("y", due: "2027-01-01")]
-        let map = Planner.byDate(Planner.entries(tasks, from: d("2026-12-28"), to: d("2027-01-03"), includeCompleted: false))
+        let map = PlannedCalendar.byDate(PlannedCalendar.entries(tasks, from: d("2026-12-28"), to: d("2027-01-03"), includeCompleted: false))
         #expect(map.keys.sorted() == [d("2026-12-31"), d("2027-01-01")])
-        let r = Planner.agendaRange(d("2026-12-25"), days: 14)
+        let r = PlannedCalendar.agendaRange(d("2026-12-25"), days: 14)
         #expect(r.lowerBound == d("2026-12-25") && r.upperBound == d("2027-01-07"))
-        #expect(Planner.entries([task("dst", due: "2027-03-28")], from: d("2027-03-28"), to: d("2027-03-28"), includeCompleted: false).count == 1)
+        #expect(PlannedCalendar.entries([task("dst", due: "2027-03-28")], from: d("2027-03-28"), to: d("2027-03-28"), includeCompleted: false).count == 1)
     }
 
     @Test func keepsAReadableNumberOfLabelsPerCell() {
-        #expect(Planner.cellCapacity(width: 390) == 2)
-        #expect(Planner.cellCapacity(width: 800) == 3)
-        #expect(Planner.cellCapacity(width: 1440) == 4)
+        #expect(PlannedCalendar.cellCapacity(width: 390) == 2)
+        #expect(PlannedCalendar.cellCapacity(width: 800) == 3)
+        #expect(PlannedCalendar.cellCapacity(width: 1440) == 4)
     }
 }

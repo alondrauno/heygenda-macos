@@ -40,13 +40,13 @@ public struct PlannedView: View {
     }
 
     var day: CalendarDate { date ?? model.today }
-    var mode: Planner.Mode { model.plannedMode }
+    var mode: PlannedCalendar.Mode { model.plannedMode }
 
     public var body: some View {
-        let range = mode == .month ? Planner.monthRange(day, firstWeekday: model.firstWeekday) : Planner.agendaRange(day, days: compact ? 1 : 14)
+        let range = mode == .month ? PlannedCalendar.monthRange(day, firstWeekday: model.firstWeekday) : PlannedCalendar.agendaRange(day, days: compact ? 1 : 14)
         let tagged: Set<String>? = tagFilter.map { id in Set(model.tagLinks.filter { $0.tagId == id && $0.objectType == "task" }.map(\.objectRef)) }
         let visible = model.tasks.filter { (listFilter == nil || $0.listId == listFilter) && (tagged?.contains($0.id) ?? true) }
-        let days = Planner.byDate(Planner.entries(visible, from: range.lowerBound, to: range.upperBound, includeCompleted: model.plannedShowDone))
+        let days = PlannedCalendar.byDate(PlannedCalendar.entries(visible, from: range.lowerBound, to: range.upperBound, includeCompleted: model.plannedShowDone))
         let colors = model.taskColors()
         VStack(spacing: Space.s) {
             toolbar
@@ -77,7 +77,7 @@ public struct PlannedView: View {
             HStack(spacing: 6) {
                 if !compact { Text("Planned").appFont(22, .bold).foregroundStyle(p.text).accessibilityAddTraits(.isHeader).padding(.trailing, Space.s) }
                 Picker("Planned view", selection: Binding(get: { model.plannedMode }, set: { model.plannedMode = $0 })) {
-                    ForEach(Planner.Mode.allCases) { m in Text(m.title).tag(m) }
+                    ForEach(PlannedCalendar.Mode.allCases) { m in Text(m.title).tag(m) }
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: compact ? .infinity : 180)
@@ -143,8 +143,8 @@ public struct PlannedView: View {
 
     // MARK: Month
 
-    func monthGrid(_ days: [CalendarDate: [Planner.Entry]], _ colors: [String: ColorTag]) -> some View {
-        let weeks = Planner.monthWeeks(day, firstWeekday: model.firstWeekday)
+    func monthGrid(_ days: [CalendarDate: [PlannedCalendar.Entry]], _ colors: [String: ColorTag]) -> some View {
+        let weeks = PlannedCalendar.monthWeeks(day, firstWeekday: model.firstWeekday)
         let symbols = Calendar.current.shortWeekdaySymbols
         let capacity = compact ? 2 : 4
         return VStack(spacing: 0) {
@@ -171,7 +171,7 @@ public struct PlannedView: View {
         .accessibilityLabel("\(Format.monthTitle(day)), tasks by due date")
     }
 
-    func cell(_ d: CalendarDate, _ items: [Planner.Entry], _ colors: [String: ColorTag], capacity: Int) -> some View {
+    func cell(_ d: CalendarDate, _ items: [PlannedCalendar.Entry], _ colors: [String: ColorTag], capacity: Int) -> some View {
         let inMonth = d.month == day.month
         let isToday = d == model.today, isSel = d == day
         let weekend = d.weekday == 1 || d.weekday == 7
@@ -213,7 +213,7 @@ public struct PlannedView: View {
 
     /// A task label: time, title on one line, the color tag as a subtle fill with an accent bar; completed is subdued and
     /// marked with a check (never color alone).
-    func label(_ e: Planner.Entry, _ color: ColorTag?, wide: Bool) -> some View {
+    func label(_ e: PlannedCalendar.Entry, _ color: ColorTag?, wide: Bool) -> some View {
         let t = e.task
         let time = t.dueTime.map { Format.time($0, use24h: model.use24h) }
         let parts = [t.title, time.map { "at " + $0 }, color.map { $0.label + " tag" }, t.completed ? "completed" : nil, e.projected ? "repeat" : nil]
@@ -243,7 +243,7 @@ public struct PlannedView: View {
 
     // MARK: Agenda
 
-    func agenda(_ days: [CalendarDate: [Planner.Entry]], _ colors: [String: ColorTag], count: Int) -> some View {
+    func agenda(_ days: [CalendarDate: [PlannedCalendar.Entry]], _ colors: [String: ColorTag], count: Int) -> some View {
         let dates = (0..<count).map { day.adding(days: $0) }
         // The selected day always shows (with quick add); later days only when they have tasks.
         let shown = dates.enumerated().filter { $0.offset == 0 || !(days[$0.element] ?? []).isEmpty }.map(\.element)
@@ -255,7 +255,7 @@ public struct PlannedView: View {
         }
     }
 
-    func agendaDay(_ d: CalendarDate, _ entries: [Planner.Entry], _ colors: [String: ColorTag], first: Bool) -> some View {
+    func agendaDay(_ d: CalendarDate, _ entries: [PlannedCalendar.Entry], _ colors: [String: ColorTag], first: Bool) -> some View {
         let allDay = entries.filter { $0.task.dueTime == nil }
         let timed = entries.filter { $0.task.dueTime != nil }
         let rel = d == model.today ? "Today" : d == model.today.adding(days: 1) ? "Tomorrow" : nil
@@ -281,7 +281,7 @@ public struct PlannedView: View {
         .background(RoundedRectangle(cornerRadius: Radius.card).fill(p.panel))
     }
 
-    @ViewBuilder func agendaRows(_ title: String?, _ entries: [Planner.Entry], _ colors: [String: ColorTag]) -> some View {
+    @ViewBuilder func agendaRows(_ title: String?, _ entries: [PlannedCalendar.Entry], _ colors: [String: ColorTag]) -> some View {
         if let title { Text(title).appFont(12, .semibold).foregroundStyle(p.muted) }
         ForEach(entries) { e in
             HStack(spacing: 2) {

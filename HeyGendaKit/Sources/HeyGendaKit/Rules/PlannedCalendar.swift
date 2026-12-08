@@ -31,7 +31,7 @@ public enum ColorTag: String, CaseIterable, Sendable, Identifiable {
 /// due time (`dueTime`). A task appears once, on its due date; a repeating open task also appears, marked as projected,
 /// on its next occurrences inside the visible range (bounded). Undated tasks never appear here (they stay in My Day,
 /// Unscheduled and the lists); overdue tasks stay on their due date and in Overdue.
-public enum Planner {
+public enum PlannedCalendar {
     public enum Mode: String, CaseIterable, Sendable, Identifiable {
         case month, list
         public var id: String { rawValue }

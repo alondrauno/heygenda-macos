@@ -75,9 +75,9 @@ public final class AppModel {
     /// A Settings page to show next (set before opening the Settings window, e.g. from the navigation's menu).
     public var settingsRequest: SettingsPage?
     /// Planned's last mode on this device (AL1-SPEC-0023 §5.1): Month on the Mac, List on the iPhone until chosen.
-    public var plannedMode: Planner.Mode { didSet { prefs.set(plannedMode.rawValue, forKey: Planner.modeKey) } }
+    public var plannedMode: PlannedCalendar.Mode { didSet { prefs.set(plannedMode.rawValue, forKey: PlannedCalendar.modeKey) } }
     /// Planned shows completed tasks too (subdued).
-    public var plannedShowDone: Bool { didSet { prefs.set(plannedShowDone, forKey: Planner.doneKey) } }
+    public var plannedShowDone: Bool { didSet { prefs.set(plannedShowDone, forKey: PlannedCalendar.doneKey) } }
 
     // Optional modules (Todo-first desktop spec): Mail and Notes on the Mac, chosen per macOS user; none on iOS.
     /// The Mac has optional modules; iOS has To-do only (no standalone Notes or Mail, no Features page).
@@ -120,11 +120,11 @@ public final class AppModel {
         onboarded = prefs.bool(forKey: "onboarded")
         nav = NavPrefs.decode(prefs.data(forKey: NavPrefs.storageKey))
         #if os(macOS)
-        plannedMode = Planner.Mode(rawValue: prefs.string(forKey: Planner.modeKey) ?? "") ?? .month
+        plannedMode = PlannedCalendar.Mode(rawValue: prefs.string(forKey: PlannedCalendar.modeKey) ?? "") ?? .month
         #else
-        plannedMode = Planner.Mode(rawValue: prefs.string(forKey: Planner.modeKey) ?? "") ?? .list
+        plannedMode = PlannedCalendar.Mode(rawValue: prefs.string(forKey: PlannedCalendar.modeKey) ?? "") ?? .list
         #endif
-        plannedShowDone = prefs.bool(forKey: Planner.doneKey)
+        plannedShowDone = prefs.bool(forKey: PlannedCalendar.doneKey)
         partitions = Partitions(root: root)
         notifier = NotificationScheduler()
         notifier.privacy = prefs.object(forKey: "lockScreenPrivacy") as? Bool ?? true
