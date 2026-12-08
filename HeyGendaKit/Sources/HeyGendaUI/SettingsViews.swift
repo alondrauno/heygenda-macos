@@ -423,7 +423,7 @@ struct AboutSettings: View {
             HStack(spacing: Space.m) {
                 BrandImages.logo.resizable().frame(width: 48, height: 48).accessibilityHidden(true)
                 VStack(alignment: .leading) {
-                    Text("Hey Genda").font(.title2.bold())
+                    Wordmark(size: 20)
                     Text("Development and test version").foregroundStyle(p.muted)
                 }
             }

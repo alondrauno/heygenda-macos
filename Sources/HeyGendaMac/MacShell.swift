@@ -105,8 +105,8 @@ struct MacShell: View {
     func header(_ p: Palette) -> some View {
         HStack(spacing: 6) {
             HStack(spacing: 8) {
-                BrandImages.logo.resizable().frame(width: 26, height: 26).accessibilityHidden(true)
-                Text("Hey Genda").appFont(17, .semibold).foregroundStyle(p.text)
+                // Compact chrome shows the two-tone wordmark only (D-029); the bird is the Dock icon and the welcome.
+                Wordmark(size: 17)
                 Text("Dev").font(.caption).padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(p.selected)).foregroundStyle(p.accent)
                     .accessibilityLabel("Development version")

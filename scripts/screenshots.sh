@@ -34,5 +34,7 @@ for theme in light dark; do
   shot $theme mail-unavailable mail ""
   shot $theme settings-account-sign-in todo "" account
   shot $theme settings-tags todo "" tags
+  # About: the bird and the two-tone wordmark (AL1-SPEC-0026 BRAND-06).
+  shot $theme settings-about todo "" about
 done
 scripts/screenshot-index.sh

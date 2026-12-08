@@ -38,6 +38,8 @@ final class FirstLaunchUITests: XCTestCase {
 
         XCTAssertTrue(waitGone(app.staticTexts["Welcome to Hey Genda"]), "the welcome closes")
         XCTAssertTrue(app.buttons["To-do"].waitForExistence(timeout: 10), "the To-do tab")
+        // Compact chrome shows the two-tone text wordmark (D-029, AL1-SPEC-0026 BRAND-06).
+        XCTAssertTrue(app.descendants(matching: .any)["wordmark"].firstMatch.exists, "the wordmark in the header")
         XCTAssertFalse(app.buttons["Mail"].exists, "no Mail tab")
         XCTAssertFalse(app.buttons["Notes"].exists, "no Notes tab")
 

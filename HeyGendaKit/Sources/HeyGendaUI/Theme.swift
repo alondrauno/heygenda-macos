@@ -171,6 +171,31 @@ public enum BrandImages {
     }
 }
 
+/// The two-tone text wordmark (D-029, AL1-SPEC-0026): "Hey" in the primary text token, "Genda" in the accent-text
+/// (link) token of the current theme, live text in the system typeface at semibold, never an image. Compact chrome
+/// (the Mac header, the iPhone toolbar) shows the wordmark alone; the bird stays for the app icon, welcome, About and
+/// empty states. One accessibility element named "Hey Genda".
+public struct Wordmark: View {
+    public static let name = "Hey Genda"
+    /// The two parts and their palette colors, in reading order (the tests check them against the tokens).
+    public static func parts(_ p: Palette) -> [(text: String, color: Color)] { [("Hey", p.text), ("Genda", p.accent)] }
+
+    @Environment(\.palette) private var p
+    let size: CGFloat
+    public init(size: CGFloat = 17) { self.size = size }
+
+    public var body: some View {
+        let parts = Wordmark.parts(p)
+        Text("\(Text(parts[0].text).foregroundStyle(parts[0].color)) \(Text(parts[1].text).foregroundStyle(parts[1].color))")
+            .appFont(size, .semibold)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Wordmark.name)
+            .accessibilityIdentifier("wordmark")
+    }
+}
+
 /// The workspace background: misty mountains behind the panels, darkened or lifted for legibility (Windows default).
 public struct WorkspaceBackground: View {
     @Environment(\.palette) var p

@@ -30,13 +30,16 @@ Radii: Mac 8 chips, 10 controls, 12 cards, 16 panels (Windows `RadiusSm/Md/Lg/Xl
 Type: 28 bold screen titles on iPhone, 22 bold pane titles on Mac, 16 medium task titles, 13 metadata. All text uses
 Dynamic Type styles or sizes that scale with the system setting on iPhone.
 
-Brand assets: the Hey Genda bird logo (`docs/images`, app icons generated from the 1024 px logo) and the built-in
+Brand assets: the Hey Genda bird (D-027: the app icons, `docs/images` and the in-app bird are the generated assets of
+heygenda-strategy `04-design/brand/generated`, pinned by `tools/test_brand_assets.py`). Compact chrome (the Mac header,
+the iPhone toolbar) shows the two-tone text wordmark `Wordmark` only (D-029): "Hey" in `text`, "Genda" in `accent`
+(the link token); the bird stays on the app icon, the welcome and About. Also the built-in
 "Misty mountains" background from the Windows/Android gallery (original artwork of the project), shown faintly behind
 panels and switchable in Settings → Appearance.
 
 ## Mac (follows Windows)
 
-- **Header (56 pt):** native window controls, logo + "Hey Genda" + Dev badge, rounded module tabs (To-do, Calendar,
+- **Header (56 pt):** native window controls, the two-tone "Hey Genda" wordmark + Dev badge, rounded module tabs (To-do, Calendar,
   Contacts, then Notes and Mail when turned on in Settings → Features; 36 pt high, 16 pt radius, selected = `selected` fill and `accent` text; no Chat), module search
   box (14 pt radius), sync dot with label, Plan for me, Settings.
 - **Content:** 10 pt outer inset, 8 pt gaps; panels with 16 pt radius. To-do: lists sidebar · task list · details;
@@ -49,7 +52,7 @@ panels and switchable in Settings → Appearance.
 
 ## iPhone (follows Android)
 
-- **Tabs:** My Day, Planned (List | Calendar), Lists, Notes. Toolbar: module switcher (logo menu: Mail, Calendar,
+- **Tabs:** My Day, Planned (List | Calendar), Lists, Notes. Toolbar: module switcher (wordmark menu: Mail, Calendar,
   Contacts), Plan for me, Search, Settings. Detail screens push in the tab's navigation stack; editors and pickers are
   sheets with detents. Safe areas respected; the composer sits above the keyboard (`safeAreaInset`), lists dismiss the
   keyboard interactively.
