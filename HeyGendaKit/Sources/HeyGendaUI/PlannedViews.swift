@@ -96,15 +96,42 @@ public struct PlannedView: View {
                 Spacer(minLength: 4)
                 Button("Today") { date = nil }.disabled(day == model.today)
                     .frame(minHeight: size)
-                DatePicker("Go to date", selection: Binding(get: { day.startOfDay(in: model.zone) }, set: { date = CalendarDate($0, in: model.zone) }), displayedComponents: .date)
-                    .labelsHidden()
-                    .environment(\.timeZone, model.zone) // the app's zone, so the picker shows the same day
-                    .accessibilityLabel("Go to date")
+                if !compact { datePicker }
             }
             .foregroundStyle(p.text)
-            if compact { filters }
+            // On a phone the filters share one menu, beside the date picker, so the title keeps its room.
+            if compact { HStack { filterMenu; Spacer(); datePicker } }
         }
         .padding(.horizontal, compact ? Space.screen : Space.l)
+    }
+
+    var datePicker: some View {
+        DatePicker("Go to date", selection: Binding(get: { day.startOfDay(in: model.zone) }, set: { date = CalendarDate($0, in: model.zone) }), displayedComponents: .date)
+            .labelsHidden()
+            .environment(\.timeZone, model.zone) // the app's zone, so the picker shows the same day
+            .accessibilityLabel("Go to date")
+    }
+
+    var filtered: Bool { listFilter != nil || tagFilter != nil || model.plannedShowDone }
+
+    var filterMenu: some View {
+        Menu {
+            Picker("List", selection: $listFilter) {
+                Text("All lists").tag(String?.none)
+                ForEach(model.lists) { l in Text(l.name).tag(String?.some(l.id)) }
+            }
+            if !model.tags.isEmpty {
+                Picker("Tag", selection: $tagFilter) {
+                    Text("All tags").tag(String?.none)
+                    ForEach(model.tags) { t in Text("#" + t.name).tag(String?.some(t.id)) }
+                }
+            }
+            Toggle("Show completed", isOn: Binding(get: { model.plannedShowDone }, set: { model.plannedShowDone = $0 }))
+        } label: {
+            Label(filtered ? "Filtered" : "Filter", systemImage: filtered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .frame(minHeight: Space.touch)
+        }
+        .accessibilityLabel("Filter by list, tag and completed")
     }
 
     var filters: some View {
@@ -226,7 +253,7 @@ public struct PlannedView: View {
                 if let color { RoundedRectangle(cornerRadius: 1).fill(p.color(color)).frame(width: 3) }
                 if t.completed { Image(systemName: "checkmark").appFont(9, .bold).foregroundStyle(p.muted) }
                 if e.projected { Image(systemName: "repeat").appFont(9).foregroundStyle(p.muted) }
-                if let time { Text(time).appFont(wide ? 13 : 10, .medium).foregroundStyle(p.muted).monospacedDigit() }
+                if let time, wide || !compact { Text(time).appFont(wide ? 13 : 10, .medium).foregroundStyle(p.muted).monospacedDigit() }
                 Text(t.title).appFont(wide ? 14 : 11).lineLimit(1).truncationMode(.tail)
                     .strikethrough(t.completed)
                     .foregroundStyle(t.completed ? p.muted : p.text)
