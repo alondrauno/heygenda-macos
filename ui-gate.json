@@ -1,0 +1,23 @@
+{
+  "$comment": "UI quality gate of the Mac app (AL1-SPEC-0014 §10; tools/quality_gate.py, the same file as in every app repository). Prerequisites: Swift 6 toolchain (Command Line Tools are enough), Python 3. CI (jobs test, ui-gate, ui-tests and ui-visual) runs the same checks on the exact commit.",
+  "repository": "heygenda-macos",
+  "designVersionFile": "design/DESIGN_SYSTEM_VERSION",
+  "uiPaths": ["HeyGendaKit/Sources/HeyGendaUI/", "Sources/HeyGendaMac/", "UITests/", "App/", "docs/screenshots/macos/",
+              "design/", "tools/", "scripts/screenshots.sh", "project.yml", "Package.swift", "HeyGendaKit/Package.swift", "ui-gate.json"],
+  "configFiles": ["tools/design_lint.py", "tools/visual_compare.py", "design/token-map.json", "scripts/screenshots.sh"],
+  "configGlobs": ["tools/test_*.py", "UITests/*.swift"],
+  "versions": {"swift": ["swift", "--version"]},
+  "checks": [
+    {"name": "gate tool tests", "command": ["python3", "-I", "tools/test_quality_gate.py"]},
+    {"name": "design lint fixtures", "command": ["python3", "-I", "tools/test_design_lint.py"]},
+    {"name": "brand asset pins", "command": ["python3", "-I", "tools/test_brand_assets.py"]},
+    {"name": "visual comparison self-test", "command": ["python3", "-I", "tools/test_visual_compare.py"]},
+    {"name": "design tokens, literals and contrast", "command": ["python3", "-I", "tools/design_lint.py"]},
+    {"name": "build the Mac app (SwiftPM)", "command": ["swift", "build", "--product", "HeyGendaMac"], "stopOnFailure": true},
+    {"name": "HeyGendaKit tests (models, rules, store, sync, app model, wordmark contrast)", "command": ["swift", "test", "--package-path", "HeyGendaKit"]}
+  ],
+  "ciOnly": [
+    {"name": "first-launch and navigation UI tests", "where": "CI job ui-tests (XCUITest, macos-15 with Xcode)"},
+    {"name": "visual comparison", "where": "CI job ui-visual (window captures on macos-15 compared with docs/screenshots/macos)"}
+  ]
+}

@@ -16,7 +16,7 @@
   <key>NSSupportsAutomaticTermination</key><false/>
   <key>NSContactsUsageDescription</key><string>Hey Genda shows and edits the contacts on this Mac. They stay in Contacts and are never uploaded.</string>
   <key>CFBundleURLTypes</key>
-  <array><dict><key>CFBundleURLName</key><string>com.alondra1.links</string><key>CFBundleURLSchemes</key><array><string>alondra1</string><string>heygenda</string></array></dict></array>
+  <array><dict><key>CFBundleURLName</key><string>com.alondra1.links</string><key>CFBundleURLSchemes</key><array><string>alondra1</string><string>heygenda</string><string>alondra1-dev</string></array></dict></array>
   <key>HeyGendaEnvironment</key><string>dev</string>
   <key>HeyGendaGitCommit</key><string>GIT_COMMIT</string>
 </dict>

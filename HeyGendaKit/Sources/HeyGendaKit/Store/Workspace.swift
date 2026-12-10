@@ -149,8 +149,10 @@ public final class Workspace: @unchecked Sendable {
         guard let list = list(id) else { return }
         if list.isDefault { throw WorkspaceError("The Tasks list can't be deleted.") }
         let target = ensureDefaultList()
+        // Read before the write: GRDB refuses a read re-entering its own write transaction (it trapped here).
+        let affected = tasks().filter { $0.listId == id }
         try store.write { db in
-            for var t in self.tasks() where t.listId == id {
+            for var t in affected {
                 if moveTasksToDefault {
                     t.listId = target.id; t.modifiedUtc = self.now()
                     try Store.put(.task, t.json, in: db)
@@ -226,7 +228,8 @@ public final class Workspace: @unchecked Sendable {
             let (updated, record) = TaskCompletion.complete(t, now: now(), today: today)
             try? store.write { db in
                 try Store.put(.task, updated.json, in: db)
-                try Store.addCompletion(record, sent: try Store.value(Store.recordsChangesKey, in: db) != "1", in: db)
+                // Unsent until the cloud has it: history made before Cloud Sync goes up with the merge (MIG-01).
+                try Store.addCompletion(record, sent: false, in: db)
             }
             if updated.completed { reminders.cancel(taskId: id) } else { reminders.sync(task: updated) }
         } else {
@@ -297,12 +300,13 @@ public final class Workspace: @unchecked Sendable {
         return sha
     }
 
-    /// Adds a file to a task: a private copy, metadata only in the task JSON (bytes never travel in it).
+    /// Adds a file to a task: a private copy, metadata only in the task JSON (bytes never travel in it). `limits`: the
+    /// space's plan and limits (T18): a plan without attachments adds nothing; the size and per-task count are enforced.
     @discardableResult
-    public func attach(_ data: Data, fileName: String, to taskId: String) throws -> TaskAttachment {
+    public func attach(_ data: Data, fileName: String, to taskId: String, limits: TaskFileLimits = .local) throws -> TaskAttachment {
         guard var t = task(taskId) else { throw WorkspaceError("The task no longer exists.") }
         guard !data.isEmpty else { throw WorkspaceError("The file is empty.") }
-        guard data.count <= FileSniffer.maxTaskFileBytes else { throw WorkspaceError("Files can be at most \(Format.bytes(Int64(FileSniffer.maxTaskFileBytes))).") }
+        if let refusal = limits.refusal(bytes: data.count, existing: t.attachments.count, fileName: fileName) { throw WorkspaceError(refusal) }
         let mime = FileSniffer.mediaType(of: data, fileName: fileName)
         let sha = try storeBlob(.taskFile, data, mime: mime)
         var json: JSONObject = ["id": .string(Ids.newId()), "fileName": .string(String(FileSniffer.safeFileName(fileName).prefix(260))),

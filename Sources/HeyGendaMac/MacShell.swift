@@ -61,7 +61,7 @@ struct MacShell: View {
     var body: some View {
         let p = model.palette
         VStack(spacing: 8) {
-            header(p)
+            header(p).zIndex(1) // the search results hang below the header and must draw over the panels
             content
                 .padding(.horizontal, 10)
                 .padding(.bottom, 10)
@@ -73,6 +73,9 @@ struct MacShell: View {
         .onAppear { model.systemIsDark = scheme == .dark }
         .onChange(of: scheme) { _, s in model.systemIsDark = s == .dark }
         .onChange(of: model.route) { _, route in open(route) }
+        // Shared lists (AL1-SPEC-0010 §3): an invitation from a link is previewed here; a joined list opens in To-do.
+        .sharedInvites { model.settingsRequest = .account; openSettings() }
+        .onChange(of: model.shared.openRequest) { _, id in if id != nil { shell.module = .todo } }
         // A module turned off in Settings → Features: its workspace closes and To-do opens.
         .onChange(of: model.features) { _, _ in if !Module.visible(model).contains(shell.module) { shell.module = .todo } }
         .onChange(of: shell.focusSearch) { _, v in if v { searchFocused = true; shell.focusSearch = false } }
@@ -107,9 +110,11 @@ struct MacShell: View {
             HStack(spacing: 8) {
                 // Compact chrome shows the two-tone wordmark only (D-029); the bird is the Dock icon and the welcome.
                 Wordmark(size: 17)
-                Text("Dev").font(.caption).fixedSize().padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(p.selected)).foregroundStyle(p.accent)
-                    .accessibilityLabel("Development version")
+                if !LaunchOptions.current.store {
+                    Text("Dev").font(.caption).fixedSize().padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(p.selected)).foregroundStyle(p.accent)
+                        .accessibilityLabel("Development version")
+                }
             }
             .padding(.trailing, 10)
             ForEach(Module.visible(model)) { m in moduleTab(m, p) }
@@ -224,6 +229,7 @@ struct TodoModule: View {
             Panel { sidebar }
                 .frame(minWidth: 200, idealWidth: 248, maxWidth: 360)
                 .padding(.trailing, 4)
+                .background(SplitMemory(model: model, panels: [.todoSidebar])) // the width is kept across restarts
             Panel {
                 if shell.source == .view(.planned) {
                     // Planned: compact month with the day's agenda, or the list (AL1-SPEC-0023 §5).
@@ -261,6 +267,7 @@ struct NotesModule: View {
         HSplitView {
             Panel { NotesScopes(scope: Binding(get: { shell.notesScope }, set: { shell.notesScope = $0 })) }
                 .frame(minWidth: 200, idealWidth: 230, maxWidth: 320).padding(.trailing, 4)
+                .background(SplitMemory(model: model, panels: [.notesScopes, .notesList]))
             Panel { NotesList(scope: shell.notesScope, selection: Binding(get: { shell.noteSelection }, set: { shell.noteSelection = $0 }), compact: false) }
                 .frame(minWidth: 300, idealWidth: 360, maxWidth: 520).padding(.horizontal, 4)
             Panel {
@@ -268,6 +275,70 @@ struct NotesModule: View {
                 else { EmptyState(symbol: "note.text", title: "No note selected", message: "Choose a note or press ⌘N.").frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
             .frame(minWidth: 420).padding(.leading, 4)
+        }
+    }
+}
+
+/// Keeps the widths of the leading panels of the enclosing split view (HSplitView is an NSSplitView) across restarts
+/// (AL1-SPEC-0024 §4). Placed in the first panel; `panels[i]` is the panel before divider `i`. The saved widths are put
+/// back once the split view is laid out, and from then on every divider move by the user is saved.
+struct SplitMemory: NSViewRepresentable {
+    let model: AppModel
+    let panels: [PanelWidth]
+
+    func makeNSView(context: Context) -> Probe { Probe(model: model, panels: panels) }
+    func updateNSView(_ view: Probe, context: Context) {}
+
+    final class Probe: NSView {
+        let model: AppModel
+        let panels: [PanelWidth]
+        weak var split: NSSplitView?
+        private var observer: NSObjectProtocol?
+        private var restoring = false
+
+        init(model: AppModel, panels: [PanelWidth]) {
+            self.model = model; self.panels = panels
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { nil }
+        deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil, split == nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.attach(tries: 0) }
+        }
+
+        private func attach(tries: Int) {
+            var view = superview
+            while let v = view, !(v is NSSplitView) { view = v.superview }
+            guard let s = view as? NSSplitView else { return }
+            // Wait for the first layout (the panels have no size before it).
+            if s.arrangedSubviews.first.map({ $0.frame.width <= 1 }) ?? true, tries < 20 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.attach(tries: tries + 1) }
+                return
+            }
+            split = s
+            restore(s)
+            observer = NotificationCenter.default.addObserver(forName: NSSplitView.didResizeSubviewsNotification, object: s, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.save() }
+            }
+        }
+
+        private func restore(_ s: NSSplitView) {
+            restoring = true
+            defer { restoring = false }
+            for (i, panel) in panels.enumerated() where i < s.arrangedSubviews.count - 1 {
+                guard let width = model.savedWidth(panel) else { continue }
+                s.setPosition(s.arrangedSubviews[i].frame.minX + width, ofDividerAt: i)
+            }
+        }
+
+        private func save() {
+            guard !restoring, let s = split, window?.inLiveResize != true else { return }
+            for (i, panel) in panels.enumerated() where i < s.arrangedSubviews.count - 1 {
+                model.saveWidth(s.arrangedSubviews[i].frame.width, for: panel)
+            }
         }
     }
 }

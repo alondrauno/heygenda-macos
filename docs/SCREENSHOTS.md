@@ -28,3 +28,13 @@ XCUITest `FirstLaunchUITests` covers it. Mac App Store screenshots are not prepa
 App Store release (D-024).
 
 The landing repository (heygenda-www) is not modified; pick images from the index for landing use.
+
+## App Store screenshots (prepared, not submitted)
+
+`scripts/store-screenshots.sh` builds the app in release, runs it with fixtures and `HEYGENDA_STORE=1` (the only change:
+the Dev badge is hidden; every other run shows it) in a 1280 x 800 pt window and checks each image is 2560 x 1600 px,
+an App Store Connect Mac size. Six screens in both themes: My Day, a task's details, Planned, a list (To-do only, the
+default modules) and the Notes editor and Calendar (desktop extras, D-001). Output and index: `docs/store/macos/`
+([INDEX.md](store/macos/INDEX.md)). It needs a Retina Mac whose screen fits the window; CI runners do not
+(1x display). Nothing is uploaded: a listing needs a production build and the owner's submission (AL1-SPEC-0026
+BRAND-16, BRAND-23).

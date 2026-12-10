@@ -36,14 +36,19 @@ public struct PlanQuota: Sendable, Equatable {
     public let used: Int?
     public let remaining: Int?
     public let resetsAt: Date?
+    /// False when the space's plan does not include Plan for me (Free by default): the plan gate, and generate would
+    /// answer 403 PLAN_REQUIRED. Nil from servers that predate it (treated as entitled; the server still decides).
+    public let entitled: Bool?
     init(_ o: JSONObject?) {
         plan = o?.string("plan"); limit = o?.int("limit").map(Int.init); used = o?.int("used").map(Int.init)
-        remaining = o?.int("remaining").map(Int.init); resetsAt = Instant.parse(o?.string("resets_at"))
+        remaining = o?.int("remaining").map(Int.init); resetsAt = Instant.parse(o?.string("resets_at")); entitled = o?.bool("entitled")
     }
 }
 
-public enum PlanningError: Error, LocalizedError, Sendable {
+public enum PlanningError: Error, LocalizedError, Sendable, Equatable {
     case signInRequired
+    /// The space's plan has no Plan for me (403 PLAN_REQUIRED / FEATURE_NOT_ENTITLED): the plan gate.
+    case planRequired
     case disabled
     case quotaExceeded(remaining: Int?, resetsAt: Date?)
     case clarification(String)
@@ -52,7 +57,8 @@ public enum PlanningError: Error, LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .signInRequired: return "Sign in to your Hey Genda account to use Plan for me."
+        case .signInRequired: return MagicGateText.accountTitle
+        case .planRequired: return MagicGateText.planBody
         case .disabled: return "Plan for me isn't available right now."
         case .quotaExceeded(_, let resets):
             return "You've used this month's Plan for me allowance." + (resets.map { " It resets on \(DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .none))." } ?? "")
@@ -62,8 +68,19 @@ public enum PlanningError: Error, LocalizedError, Sendable {
         }
     }
 
+    /// The unlock banner this error stands for, if any (analytics spec §8.1–8.2).
+    public var gate: MagicGate? {
+        switch self {
+        case .signInRequired: return .account
+        case .planRequired: return .plan
+        default: return nil
+        }
+    }
+
     static func from(_ e: APIError) -> PlanningError {
         switch e.code {
+        case "PLAN_REQUIRED", "FEATURE_NOT_ENTITLED": return .planRequired
+        case "AUTH_REQUIRED", "UNAUTHENTICATED": return .signInRequired
         case "QUOTA_EXCEEDED": return .quotaExceeded(remaining: e.body?.int("remaining").map(Int.init), resetsAt: Instant.parse(e.body?.string("resets_at")))
         case "CLARIFICATION_REQUIRED": return .clarification(e.body?.string("question") ?? e.message)
         case "FEATURE_DISABLED", "ENTITLEMENT_REQUIRED": return .disabled
@@ -74,9 +91,67 @@ public enum PlanningError: Error, LocalizedError, Sendable {
     }
 }
 
+/// The shared words of the Plan for me unlock banner (analytics spec §8.2; the same on Web, Windows and Android).
+public enum MagicGateText {
+    public static let accountTitle = "Unlock Magic with an Hey Genda account"
+    public static let accountBody = "Create an account or sign in, then choose a plan to use AI-powered productivity features. " +
+        "Your existing local tasks, notes and other data stay on your device unless you choose to synchronize them."
+    public static let planTitle = "Plan for me is part of Personal and Friends & Family"
+    public static let planBody = "Your plan doesn't include AI features. Your tasks and lists are not affected. " +
+        "Payments are not open yet; plans can't be bought in the app."
+    public static let signIn = "Create account / Sign in"
+    public static let viewPlans = "View plans"
+
+    public static func title(_ gate: MagicGate) -> String { gate == .account ? accountTitle : planTitle }
+    public static func body(_ gate: MagicGate) -> String { gate == .account ? accountBody : planBody }
+}
+
+/// Whether Plan for me can be used now (analytics spec §8.1). A gate means no generate request is sent at all.
+public enum PlanAccess: Sendable, Equatable {
+    case gate(MagicGate)
+    /// Entitled: the person's own allowance.
+    case ready(PlanQuota)
+    /// The service turned Plan for me off.
+    case off
+    /// The allowance could not be read (offline, busy): generating is not offered until it can.
+    case unavailable(String)
+
+    public var gate: MagicGate? { if case .gate(let g) = self { return g }; return nil }
+}
+
 public struct Planner: Sendable {
     let api: APIClient
     public init(api: APIClient) { self.api = api }
+
+    /// Guests (and signed-out people) get the account gate without any request; a plan without Plan for me gets the plan
+    /// gate from the quota's `entitled` (or a 403 PLAN_REQUIRED answer).
+    public func access() async -> PlanAccess {
+        guard api.signedIn, api.session?.tenantId != nil else { return .gate(.account) }
+        do {
+            let (enabled, quota) = try await self.quota()
+            if quota.entitled == false { return .gate(.plan) }
+            return enabled ? .ready(quota) : .off
+        } catch let e as PlanningError {
+            if let g = e.gate { return .gate(g) }
+            if e == .disabled { return .off }
+            return .unavailable(e.localizedDescription)
+        } catch {
+            return .unavailable(error.localizedDescription)
+        }
+    }
+
+    /// ``generate(topic:period:detail:requestId:previous:instruction:)`` only when `access` is ready: a gate (or any other
+    /// state) throws without sending anything.
+    public func generate(access: PlanAccess, topic: String, period: String = "automatic", detail: String = "balanced",
+                         requestId: String = UUID().uuidString, previous: PlanPreview? = nil, instruction: String? = nil) async throws -> (PlanPreview, PlanQuota) {
+        switch access {
+        case .ready: return try await generate(topic: topic, period: period, detail: detail, requestId: requestId, previous: previous, instruction: instruction)
+        case .gate(.account): throw PlanningError.signInRequired
+        case .gate(.plan): throw PlanningError.planRequired
+        case .off: throw PlanningError.disabled
+        case .unavailable(let m): throw PlanningError.other(m)
+        }
+    }
 
     public func quota() async throws -> (enabled: Bool, quota: PlanQuota) {
         guard let tenant = api.session?.tenantId else { throw PlanningError.signInRequired }
@@ -94,7 +169,7 @@ public struct Planner: Sendable {
                                 "locale": .string(Locale.current.identifier.replacingOccurrences(of: "_", with: "-")),
                                 "timeZone": .string(TimeZone.current.identifier), "timePeriod": .string(period), "detail": .string(detail),
                                 "mode": .string(previous == nil ? "create" : "refine")]
-        // `platform` has no iOS/macOS value in the contract yet (backend request in DELIVERY-NOTES); it is optional.
+        body["platform"] = .string(api.platform) // ios or macos (contract since heygenda-backend 12264b4, BL-022)
         if let previous { body["previousPlan"] = .object(previous.raw) }
         if let instruction { body["instruction"] = .string(String(instruction.prefix(2000))) }
         do {

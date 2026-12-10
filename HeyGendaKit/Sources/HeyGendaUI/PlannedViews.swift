@@ -66,6 +66,9 @@ public struct PlannedView: View {
         }
         .padding(.top, compact ? Space.s : Space.l)
         .frame(maxHeight: .infinity, alignment: .top)
+        // Calendar adoption (AL1-SPEC-0023 §8): which mode is opened, never what it shows.
+        .onAppear { model.track(.plannerOpened(model.plannedMode)) }
+        .onChange(of: model.plannedMode) { _, m in model.track(.plannerOpened(m)) }
     }
 
     // MARK: Toolbar
@@ -94,7 +97,7 @@ public struct PlannedView: View {
                 Button { step(1) } label: { Image(systemName: "chevron.right").frame(width: size, height: size).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityLabel(mode == .month ? "Next month" : "Next day")
                 Spacer(minLength: 4)
-                Button("Today") { date = nil }.disabled(day == model.today)
+                Button("Today") { date = nil; model.track(.plannerNavigated(.today, nil)) }.disabled(day == model.today)
                     .frame(minHeight: size)
                 if !compact { datePicker }
             }
@@ -106,7 +109,7 @@ public struct PlannedView: View {
     }
 
     var datePicker: some View {
-        DatePicker("Go to date", selection: Binding(get: { day.startOfDay(in: model.zone) }, set: { date = CalendarDate($0, in: model.zone) }), displayedComponents: .date)
+        DatePicker("Go to date", selection: Binding(get: { day.startOfDay(in: model.zone) }, set: { date = CalendarDate($0, in: model.zone); model.track(.plannerNavigated(.jump, nil)) }), displayedComponents: .date)
             .labelsHidden()
             .environment(\.timeZone, model.zone) // the app's zone, so the picker shows the same day
             .accessibilityLabel("Go to date")
@@ -163,7 +166,10 @@ public struct PlannedView: View {
         .font(compact ? .subheadline : .callout)
     }
 
-    func step(_ n: Int) { date = mode == .month ? day.adding(months: n) : day.adding(days: n) }
+    func step(_ n: Int) {
+        date = mode == .month ? day.adding(months: n) : day.adding(days: n)
+        model.track(.plannerNavigated(mode == .month ? .month : .day, n < 0 ? .prev : .next))
+    }
 
     /// A date chosen in the month: beside the month on the Mac, its agenda on the iPhone (Month returns to it).
     func openDay(_ d: CalendarDate) {
@@ -227,7 +233,7 @@ public struct PlannedView: View {
             .accessibilityAddTraits(isSel ? .isSelected : [])
             ForEach(shown) { e in label(e, colors[e.task.id], wide: false) }
             if more > 0 {
-                Button { openDay(d) } label: {
+                Button { openDay(d); model.track(.plannerOverflowOpened) } label: {
                     Text("+\(more) more").appFont(11, .semibold).foregroundStyle(p.accent).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
@@ -253,7 +259,7 @@ public struct PlannedView: View {
                 if let color { RoundedRectangle(cornerRadius: 1).fill(p.color(color)).frame(width: 3) }
                 if t.completed { Image(systemName: "checkmark").appFont(9, .bold).foregroundStyle(p.muted) }
                 if e.projected { Image(systemName: "repeat").appFont(9).foregroundStyle(p.muted) }
-                if let time, wide || !compact { Text(time).appFont(wide ? 13 : 10, .medium).foregroundStyle(p.muted).monospacedDigit() }
+                if let time, wide || !compact { Text(time).appFont(wide ? 13 : 10, .medium).foregroundStyle(p.muted).monospacedDigit().lineLimit(1).fixedSize() }
                 Text(t.title).appFont(wide ? 14 : 11).lineLimit(1).truncationMode(.tail)
                     .strikethrough(t.completed)
                     .foregroundStyle(t.completed ? p.muted : p.text)
@@ -303,6 +309,7 @@ public struct PlannedView: View {
                 Composer(placeholder: "Add a task to this day") { title in
                     model.attempt {
                         let t = try model.workspace.addTask(title: title, listId: listFilter, due: d)
+                        model.taskAdded(in: .planned)
                         if !compact { openTask(t.id) }
                     }
                 }

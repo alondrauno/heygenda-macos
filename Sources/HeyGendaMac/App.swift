@@ -20,6 +20,9 @@ struct LaunchOptions {
     /// HEYGENDA_PROFILE=<name> (letters, digits, dashes): a clean first launch for UI tests, with empty data and
     /// preferences of its own under that name, so a test can start the same profile again (restart). Never the user's.
     let profile: String?
+    /// HEYGENDA_STORE=1 with fixtures: App Store screenshot preparation (AL1-SPEC-0026 BRAND-16) hides the Dev badge,
+    /// a legitimate capture configuration only; every other run, including all docs screenshots, shows it.
+    let store: Bool
 
     /// Read from the environment (HEYGENDA_*), never from arguments: AppKit opens bare arguments as documents.
     static let current: LaunchOptions = {
@@ -31,7 +34,8 @@ struct LaunchOptions {
                              size: size ?? CGSize(width: 1440, height: 900),
                              settingsPage: env["HEYGENDA_SETTINGS"].flatMap { s in SettingsPage.allCases.first { $0.rawValue.lowercased().hasPrefix(s.lowercased()) } },
                              features: env["HEYGENDA_FEATURES"].flatMap { FeatureFile.parseModuleList($0, origin: .session) },
-                             profile: env["HEYGENDA_PROFILE"].flatMap { $0.range(of: "^[A-Za-z0-9-]{1,64}$", options: .regularExpression) != nil ? $0 : nil })
+                             profile: env["HEYGENDA_PROFILE"].flatMap { $0.range(of: "^[A-Za-z0-9-]{1,64}$", options: .regularExpression) != nil ? $0 : nil },
+                             store: env["HEYGENDA_STORE"] == "1" && env["HEYGENDA_FIXTURES"] == "1")
     }()
 }
 
@@ -56,8 +60,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
 
-    /// Deep links alondra1://task|note|event/{id} (SHELL-NAV-03).
+    /// Deep links alondra1://task|note|event/{id} (SHELL-NAV-03), and shared-list invitations
+    /// (heygenda://shared/join#<code>, also the legacy schemes): previewed in the app, never joined by the link alone.
     static func open(_ url: URL) {
+        if model.openLink(url) { return }
         let id = url.lastPathComponent
         switch url.host {
         case "task": model.route = .task(id)
@@ -153,7 +159,7 @@ struct AppCommands: Commands {
             if model.notesOn {
                 Button("New Note") { shell.module = .notes; shell.noteSelection = model.workspace.addNote().id }.keyboardShortcut("n", modifiers: [.command, .shift])
             }
-            Button("New List") { model.attempt { let l = try model.workspace.addList(name: "Untitled list"); shell.module = .todo; shell.source = .list(l.id) } }
+            Button("New List") { model.attempt { let l = try model.addList(name: "Untitled list"); shell.module = .todo; shell.source = .list(l.id) } }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
             Button("Plan for Me…") { shell.showPlan = true }.keyboardShortcut("p", modifiers: [.command, .shift])
         }

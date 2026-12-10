@@ -4,7 +4,7 @@ import SwiftUI
 // AL1-SPEC-0024 §4 "Navigation: personal lists first" for the Apple clients: the pinned views (My Day, Important and
 // Planned by default), My lists with groups, Shared lists, Plan for me, and More views (collapsed) for the other views.
 // Views are pinned, moved and hidden from their context menu; lists and groups are renamed, moved up or down and moved
-// into or out of groups from theirs (the menu is the keyboard and pointer alternative to drag and drop). Hidden views
+// into or out of groups from theirs or by drag and drop (the menu is the keyboard alternative). Hidden views
 // come back in Settings → Navigation. Same semantics as heygenda-web src/ui/Sidebar.tsx.
 
 public extension AppModel {
@@ -44,6 +44,58 @@ public extension AppModel {
     func stepGroup(_ g: ListGroup, by delta: Int) {
         if case .before(let before) = NavOrder.step(groups.map(\.id), id: g.id, by: delta) { workspace.moveGroup(g.id, before: before) }
     }
+
+    /// Where a list or group dragged in the navigation lands (AL1-SPEC-0024 §4.2, the drag-and-drop counterpart of
+    /// Move up/down and Move to group; same synced `position` semantics). A list dropped on a list takes its place in that
+    /// list's group (after it when dragged downwards in the same group, before it otherwise; never before the default
+    /// list); a list dropped on a group goes to the end of that group; a group dropped on a group takes its place.
+    /// Returns false when the drop changes nothing or is not a navigation item.
+    @discardableResult
+    func dropNav(_ payload: String, on target: NavDropTarget) -> Bool {
+        if let id = NavDrag.listId(payload), let moving = list(id), !moving.isDefault {
+            switch target {
+            case .group(let g):
+                guard groups.contains(where: { $0.id == g }) else { return false }
+                workspace.moveList(id, toGroup: g, before: nil)
+                return true
+            case .list(let t):
+                guard t != id, let onto = list(t) else { return false }
+                let sib = siblings(of: onto).filter { !$0.isDefault && $0.id != id }
+                let before: String?
+                if onto.isDefault {
+                    before = sib.first?.id
+                } else if scope(of: moving) == scope(of: onto),
+                          let from = siblings(of: onto).firstIndex(where: { $0.id == id }), let to = siblings(of: onto).firstIndex(where: { $0.id == t }), from < to {
+                    before = sib.firstIndex(where: { $0.id == t }).flatMap { sib.indices.contains($0 + 1) ? sib[$0 + 1].id : nil }
+                } else {
+                    before = t
+                }
+                workspace.moveList(id, toGroup: scope(of: onto), before: before)
+                return true
+            }
+        }
+        if let id = NavDrag.groupId(payload), case .group(let t) = target, t != id {
+            let ids = groups.map(\.id)
+            guard let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: t) else { return false }
+            let rest = ids.filter { $0 != id }
+            let before = from < to ? rest.firstIndex(of: t).flatMap { rest.indices.contains($0 + 1) ? rest[$0 + 1] : nil } : t
+            workspace.moveGroup(id, before: before)
+            return true
+        }
+        return false
+    }
+}
+
+/// A navigation row something is dropped on.
+public enum NavDropTarget: Hashable, Sendable { case list(String), group(String) }
+
+/// What a dragged list or group carries (plain text, so a task id dropped on a list is never mistaken for one).
+public enum NavDrag {
+    static let listPrefix = "heygenda-nav-list:", groupPrefix = "heygenda-nav-group:"
+    public static func list(_ id: String) -> String { listPrefix + id }
+    public static func group(_ id: String) -> String { groupPrefix + id }
+    public static func listId(_ payload: String) -> String? { payload.hasPrefix(listPrefix) ? String(payload.dropFirst(listPrefix.count)) : nil }
+    public static func groupId(_ payload: String) -> String? { payload.hasPrefix(groupPrefix) ? String(payload.dropFirst(groupPrefix.count)) : nil }
 }
 
 /// The To-do navigation: the Mac sidebar and the iPhone Lists screen (`touch`: 44-pt rows and system text sizes).
@@ -60,6 +112,9 @@ public struct TodoNavigation: View {
     @State private var nameText = ""
     @State private var deleting: TaskList?
     @State private var removingGroup: ListGroup?
+    @State private var sharedSheet: SharedSheet?
+    @State private var leavingShared: SharedList?
+    @FocusState private var listFocused: Bool
 
     /// The name being entered: a new list (optionally in a group), a new group, or a rename.
     enum Naming: Equatable {
@@ -107,25 +162,75 @@ public struct TodoNavigation: View {
             Button("Cancel", role: .cancel) { naming = nil }
         }
         .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-            Button("Move its tasks to Tasks and delete") { if let d = deleting { model.attempt { try model.workspace.deleteList(d.id, moveTasksToDefault: true) } } }
-            Button("Delete the list and its tasks", role: .destructive) { if let d = deleting { model.attempt { try model.workspace.deleteList(d.id, moveTasksToDefault: false) } } }
+            Button("Move its tasks to Tasks and delete") { if let d = deleting { model.attempt { try model.deleteList(d.id, moveTasksToDefault: true) } } }
+            Button("Delete the list and its tasks", role: .destructive) { if let d = deleting { model.attempt { try model.deleteList(d.id, moveTasksToDefault: false) } } }
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: { Text("Moving the tasks to Tasks is recommended.") }
         .confirmationDialog("Remove the group “\(removingGroup?.name ?? "")”?", isPresented: Binding(get: { removingGroup != nil }, set: { if !$0 { removingGroup = nil } }), titleVisibility: .visible) {
             Button("Remove group (keep its lists)", role: .destructive) { if let g = removingGroup { model.workspace.deleteGroup(g.id) } }
             Button("Cancel", role: .cancel) { removingGroup = nil }
         } message: { Text("Its lists stay and move out of the group.") }
+        .sheet(item: $sharedSheet) { sheet in
+            Group {
+                switch sheet {
+                case .create: SharedCreateSheet()
+                case .join: SharedJoinSheet()
+                case .emails: SharedEmailSettingsSheet()
+                }
+            }
+            .environment(model).environment(\.palette, p).preferredColorScheme(model.theme.colorScheme)
+        }
+        .sharedLeaveDialog($leavingShared) { left in if selected == .shared(left) { open(.view(.myDay)) } }
+        // A list joined from an invitation (or created) opens here, on the Mac and in the iPhone's Lists tab.
+        .onAppear(perform: openRequested)
+        .onChange(of: model.shared.openRequest) { _, _ in openRequested() }
+        .task(id: model.session?.userId) { if model.api.signedIn { await model.shared.refresh() } }
+    }
+
+    func openRequested() {
+        guard let id = model.shared.openRequest else { return }
+        model.shared.openRequest = nil
+        open(.shared(id))
     }
 
     @ViewBuilder func navList<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         #if os(macOS)
-        List(selection: Binding(get: { selected }, set: { if let s = $0 { open(s) } })) { content() }
+        // Rows draw their own selection with the design tokens (AL1-SPEC-0014: the system highlight is grey in an
+        // inactive window and the system accent in an active one, never the brand token); arrows move the selection.
+        List { content() }
             .listStyle(.sidebar)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($listFocused)
+            .onAppear { listFocused = true } // the sidebar has the keyboard first, as with a selectable list
+            .onKeyPress(.downArrow) { step(1) }
+            .onKeyPress(.upArrow) { step(-1) }
         #else
         List { content() }
             .listStyle(.insetGrouped)
         #endif
     }
+
+    /// The navigable rows in display order: views and lists as shown, collapsed groups and More views skipped.
+    var visibleSources: [TaskSource] {
+        let views = model.nav.pinned.map { TaskSource.view($0) }
+        var lists = model.ungroupedLists.map { TaskSource.list($0.id) }
+        for g in model.groups where !g.collapsed { lists += model.lists(inGroup: g.id).map { TaskSource.list($0.id) } }
+        let more = model.nav.moreOpen ? model.nav.moreViews.map { TaskSource.view($0) } : []
+        let shared = model.api.signedIn ? model.shared.lists.map { TaskSource.shared($0.id) } : []
+        return (model.nav.listsFirst ? lists + views : views + lists) + shared + more
+    }
+
+    #if os(macOS)
+    func step(_ delta: Int) -> KeyPress.Result {
+        let all = visibleSources
+        guard !all.isEmpty else { return .ignored }
+        let i = selected.flatMap { all.firstIndex(of: $0) } ?? (delta > 0 ? -1 : all.count)
+        let next = min(max(i + delta, 0), all.count - 1)
+        if all.indices.contains(next) { open(all[next]) }
+        return .handled
+    }
+    #endif
 
     func commitName() {
         guard let n = naming else { return }
@@ -134,7 +239,7 @@ public struct TodoNavigation: View {
         model.attempt {
             switch n {
             case .newList(let groupId):
-                let l = try model.workspace.addList(name: name, groupId: groupId)
+                let l = try model.addList(name: name, groupId: groupId)
                 if let groupId { model.workspace.setCollapsed(groupId, false) }
                 open(.list(l.id))
             case .newGroup:
@@ -239,13 +344,22 @@ public struct TodoNavigation: View {
                 Button("Delete list…", role: .destructive) { deleting = l }
             }
         }
-        #if os(macOS)
-        // Drag a task onto a list to move it there.
-        .dropDestination(for: String.self) { ids, _ in
-            for id in ids { if var t = model.task(id) { t.listId = l.id; model.workspace.save(t) } }
-            return !ids.isEmpty
+        // Drag a list to reorder it or move it between groups (the menu above is the keyboard alternative).
+        .modifier(NavDraggable(payload: l.isDefault ? nil : NavDrag.list(l.id), title: l.name))
+        // Drop a list here to place it next to this one; on the Mac, drop a task here to move it to this list.
+        .dropDestination(for: String.self) { items, _ in
+            var handled = false
+            for item in items {
+                if NavDrag.listId(item) != nil || NavDrag.groupId(item) != nil {
+                    handled = model.dropNav(item, on: .list(l.id)) || handled
+                } else {
+                    #if os(macOS)
+                    if var t = model.task(item) { t.listId = l.id; model.workspace.save(t); handled = true }
+                    #endif
+                }
+            }
+            return handled
         }
-        #endif
     }
 
     func groupBlock(_ g: ListGroup, _ counts: [String: Int]) -> some View {
@@ -254,7 +368,7 @@ public struct TodoNavigation: View {
         return DisclosureGroup(isExpanded: Binding(get: { !g.collapsed }, set: { model.workspace.setCollapsed(g.id, !$0) })) {
             ForEach(its) { l in listItem(l, counts) }
             if its.isEmpty {
-                Text("Move a list here from its menu.").font(.caption).foregroundStyle(p.muted)
+                Text("Drag a list here, or use its menu.").font(.caption).foregroundStyle(p.muted)
                     .frame(minHeight: touch ? Space.touch : 26, alignment: .leading)
             }
         } label: {
@@ -268,19 +382,40 @@ public struct TodoNavigation: View {
                     Button("Remove group…", role: .destructive) { removingGroup = g }
                 }
                 .accessibilityHint(g.collapsed ? "Collapsed group" : "Expanded group")
+                .accessibilityIdentifier("nav-group-" + g.id)
+                // Drag a group to reorder the groups; drop a list here to move it into this group.
+                .modifier(NavDraggable(payload: NavDrag.group(g.id), title: g.name))
+                .dropDestination(for: String.self) { items, _ in
+                    items.reduce(false) { done, item in model.dropNav(item, on: .group(g.id)) || done }
+                }
         }
     }
 
     // MARK: Shared lists
 
-    /// Shared lists live in the Hey Genda cloud; these apps do not open them yet. Entitlements are unchanged: a compact
-    /// sign-in prompt when signed out, a pointer to the web app when signed in.
+    /// AL1-SPEC-0010 §3.7: the lists shared with this account, kept apart from My lists. Free with an account; signed
+    /// out, a compact sign-in prompt. New shared list, Join with a code and Shared list emails are in the header.
     var sharedLists: some View {
         Section {
             if model.api.signedIn {
-                Text("Lists shared with you open in Hey Genda on the web.")
-                    .font(touch ? .footnote : .caption).foregroundStyle(p.muted)
-                    .frame(minHeight: touch ? Space.touch : 26, alignment: .leading)
+                ForEach(model.shared.lists) { l in sharedItem(l) }
+                if let invite = model.shared.invite, !model.shared.presentingInvite {
+                    Button { model.shared.showInvite(invite) } label: {
+                        NavRow(symbol: "envelope.open", title: "Invitation waiting", touch: touch)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("nav-shared-invite")
+                    .modifier(RowBackground(selected: false, touch: touch))
+                }
+                if let status = model.shared.statusLine {
+                    Text(status).font(touch ? .footnote : .caption).foregroundStyle(p.muted)
+                        .frame(minHeight: touch ? Space.touch : 26, alignment: .leading)
+                        .accessibilityIdentifier("nav-shared-status")
+                } else if model.shared.lists.isEmpty {
+                    Text("Share a list with family and friends, or join one with the code from an invitation.")
+                        .font(touch ? .footnote : .caption).foregroundStyle(p.muted)
+                        .frame(minHeight: touch ? Space.touch : 26, alignment: .leading)
+                }
             } else {
                 Button { settings(.account) } label: {
                     Text("**Sign in** to share lists with others. It's free.")
@@ -293,8 +428,45 @@ public struct TodoNavigation: View {
                 .accessibilityIdentifier("nav-shared-sign-in")
             }
         } header: {
-            Text("Shared lists").accessibilityAddTraits(.isHeader)
+            HStack(spacing: 2) {
+                Text("Shared lists").accessibilityAddTraits(.isHeader)
+                Spacer()
+                if model.api.signedIn {
+                    headerButton("plus", "New shared list") { sharedSheet = .create }.accessibilityIdentifier("nav-new-shared")
+                    Menu {
+                        Button("Join with a code…") { sharedSheet = .join }
+                        Button("Shared list emails…") { sharedSheet = .emails }
+                        Button("Refresh") { Task { await model.shared.refresh() } }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").frame(width: touch ? Space.touch : 24, height: touch ? Space.touch : 24)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .foregroundStyle(p.accent)
+                    .accessibilityLabel("More shared list actions")
+                    .accessibilityIdentifier("nav-shared-more")
+                }
+            }
         }
+    }
+
+    func sharedItem(_ l: SharedList) -> some View {
+        let open = model.shared.copies[l.id]?.tasks.filter { SharedListRules.state(of: $0, in: l.mode) != .completed }.count ?? 0
+        return item(.shared(l.id), NavRow(symbol: l.muted ? "person.2.slash" : "person.2", title: l.name, count: open, touch: touch)) {
+            Button(l.muted ? "Email me about this list" : "Mute emails for this list") { Task { await model.shared.setMuted(l.id, !l.muted) } }
+            Divider()
+            if l.role == .owner {
+                Text("Delete the list from its page")
+            } else {
+                Button("Leave list…", role: .destructive) { leavingShared = l }
+            }
+        }
+    }
+
+    enum SharedSheet: String, Identifiable {
+        case create, join, emails
+        var id: String { rawValue }
     }
 
     // MARK: Rows
@@ -305,10 +477,15 @@ public struct TodoNavigation: View {
             switch source {
             case .view(let v): return "nav-view-" + v.key
             case .list(let l): return "nav-list-" + l
+            case .shared(let l): return "nav-shared-" + l
             }
         }()
         #if os(macOS)
-        row.accessibilityIdentifier(id).tag(source).contextMenu { menu() }
+        Button { open(source) } label: { row.selected(selected == source).modifier(SidebarSelection(selected: selected == source)) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(id)
+            .accessibilityAddTraits(selected == source ? .isSelected : [])
+            .contextMenu { menu() }
         #else
         Button { open(source) } label: { row }
             .accessibilityIdentifier(id)
@@ -327,6 +504,10 @@ public struct NavRow: View {
     var count: Int = 0
     var tint: Color?
     let touch: Bool
+    var isSelected = false
+
+    /// The selected row's name uses the accent token (Windows `BlueBrush` on `SelectedBrush`).
+    func selected(_ on: Bool) -> NavRow { var r = self; r.isSelected = on; return r }
 
     public var body: some View {
         HStack(spacing: 10) {
@@ -335,7 +516,8 @@ public struct NavRow: View {
                 .foregroundStyle(tint ?? p.accent)
                 .frame(width: touch ? 26 : 20)
                 .accessibilityHidden(true)
-            Text(title).appFont(touch ? 17 : 14).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
+            Text(title).appFont(touch ? 17 : 14, isSelected ? .semibold : .regular).foregroundStyle(isSelected ? p.accent : p.text)
+                .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)
             if count > 0 {
                 Text("\(count)").appFont(touch ? 15 : 12).foregroundStyle(tint ?? p.muted).monospacedDigit()
@@ -346,6 +528,36 @@ public struct NavRow: View {
         .help(title)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
+    }
+}
+
+/// The Mac sidebar's selection: the `selected` token as a rounded fill (Windows `SelectedBrush`), in both themes and
+/// whether or not the window is active.
+struct SidebarSelection: ViewModifier {
+    @Environment(\.palette) var p
+    let selected: Bool
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 8)
+            .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(selected ? p.selected : Color.clear))
+    }
+}
+
+/// Makes a navigation row draggable (lists and groups; nil for the default list, which never moves). The preview is
+/// the row's name.
+struct NavDraggable: ViewModifier {
+    @Environment(\.palette) var p
+    let payload: String?
+    let title: String
+    func body(content: Content) -> some View {
+        if let payload {
+            content.draggable(payload) {
+                Text(title).appFont(14, .medium).foregroundStyle(p.text).padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(p.selected))
+            }
+        } else {
+            content
+        }
     }
 }
 
@@ -373,7 +585,7 @@ struct NavigationSettings: View {
         let ordered = nav.pinned + SmartView.allCases.filter { !nav.pinned.contains($0) }
         Form {
             Section {
-                Text("Choose which views sit at the top of your lists, which wait under More views, and which are hidden. Reorder your lists and groups from their menu. Kept on this device.")
+                Text("Choose which views sit at the top of your lists, which wait under More views, and which are hidden. Reorder your lists and groups by dragging them or from their menu. Kept on this device.")
                     .font(.callout).foregroundStyle(p.muted)
             }
             Section("Views") {

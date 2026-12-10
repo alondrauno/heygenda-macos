@@ -23,6 +23,25 @@ public struct BuildEnvironment: Sendable {
     public let fixedAPI: URL?
     public let feedbackURL: URL?
     public let platform: String
+    /// Fixture, demo, screenshot or UI-test run (HEYGENDA_FIXTURES, HEYGENDA_SCREENSHOT, HEYGENDA_PROFILE): usage
+    /// statistics are unavailable and nothing is ever recorded or sent.
+    public let demo: Bool
+    /// The public website of this environment (heygenda-www `environments.dev.siteUrl`): legal pages and plans. The DEV
+    /// build links only the Dev website, never production.
+    public let website: URL?
+
+    public init(name: String, fixedAPI: URL?, feedbackURL: URL?, platform: String, demo: Bool = false, website: URL? = nil) {
+        self.name = name; self.fixedAPI = fixedAPI; self.feedbackURL = feedbackURL; self.platform = platform; self.demo = demo
+        self.website = website ?? BuildEnvironment.website(for: name)
+    }
+
+    /// The Dev website only; other environments have none in this build (no production links in a DEV app).
+    public static func website(for environment: String) -> URL? { environment == "dev" ? URL(string: "https://heygenda.dev") : nil }
+
+    /// Privacy policy (AL1-SPEC-0023 §11.2 route /privacy/).
+    public var privacyURL: URL? { website?.appendingPathComponent("privacy/") }
+    /// Terms of service (route /terms/).
+    public var termsURL: URL? { website?.appendingPathComponent("terms/") }
 
     public static func current(platform: String) -> BuildEnvironment {
         let env = ProcessInfo.processInfo.environment
@@ -33,8 +52,10 @@ public struct BuildEnvironment: Sendable {
            ["127.0.0.1", "localhost"].contains(host) || ["heygenda.dev", "alondra1.dev"].contains(where: { host == "api.\($0)" || host.hasSuffix("-api.\($0)") }) {
             fixed = url
         }
+        let set = { (key: String) in !(env[key] ?? "").isEmpty }
+        let demo = env["HEYGENDA_FIXTURES"] == "1" || set("HEYGENDA_SCREENSHOT") || set("HEYGENDA_PROFILE")
         return BuildEnvironment(name: "dev", fixedAPI: fixed,
-                                feedbackURL: URL(string: "https://github.com/alondrauno/heygenda-www/issues/new/choose"), platform: platform)
+                                feedbackURL: URL(string: "https://github.com/alondrauno/heygenda-www/issues/new/choose"), platform: platform, demo: demo)
     }
 }
 
@@ -61,6 +82,10 @@ public final class AppModel {
     public var toast: String?
     public var session: SessionInfo?
     public var entitlements: JSONObject?
+    /// Shared lists (AL1-SPEC-0010 §3): the lists, their offline copy, invitations from links.
+    public let shared = SharedListsModel()
+    /// What the space's plan allows for task files (T18), from `GET /v1/task-files/limits`; `.local` without an account.
+    public internal(set) var fileLimits: TaskFileLimits = .local
 
     // Settings (device-local preferences)
     public var theme: ThemeMode { didSet { prefs.set(theme.rawValue, forKey: "theme") } }
@@ -99,15 +124,23 @@ public final class AppModel {
     let prefs: UserDefaults
     let secrets: SecretStore
     public let notifier: NotificationScheduler
+    /// Optional usage statistics (AL1-SPEC-0011): off unless turned on in Settings → Privacy & data; unavailable in
+    /// fixture, demo, screenshot and UI-test runs.
+    public let telemetry: Telemetry
+    /// Mirrors `telemetry.enabled` for the Settings toggle.
+    public private(set) var usageStatistics = false
+    private var lifecycleObservers: [NSObjectProtocol] = []
     private var observer: NSObjectProtocol?
     private var syncTask: Task<Void, Never>?
     private var reloadScheduled = false
 
     /// `root` holds the partitions; `now` and `zone` are fixed for screenshots and UI tests.
     /// `features`: the modules for this run only, never saved (screenshots and UI tests); nil uses the saved choice.
+    /// `telemetryTransport`: a fake for tests (then nothing is sent on its own: tests call `telemetry.flush()`).
     public init(root: URL, environment: BuildEnvironment, secrets: SecretStore, prefs: UserDefaults = .standard,
                 now: (() -> Date)? = nil, zone: TimeZone = .current, features sessionFeatures: FeatureState? = nil,
-                notesEditorDirectory: URL? = NotesEditorFiles.bundled) {
+                notesEditorDirectory: URL? = NotesEditorFiles.bundled, telemetryTransport: TelemetryTransport? = nil,
+                transport: HTTPTransport = URLSessionTransport()) {
         self.notesEditorDirectory = notesEditorDirectory
         self.environment = environment
         self.prefs = prefs
@@ -126,6 +159,8 @@ public final class AppModel {
         #endif
         plannedShowDone = prefs.bool(forKey: PlannedCalendar.doneKey)
         partitions = Partitions(root: root)
+        let client = APIClient(baseURLs: environment.fixedAPI.map { [$0] } ?? [], secrets: secrets, transport: transport, platform: environment.platform)
+        AppModel.reconcile(partitions, with: client)
         notifier = NotificationScheduler()
         notifier.privacy = prefs.object(forKey: "lockScreenPrivacy") as? Bool ?? true
         let store = (try? Store(directory: partitions.directory(partitions.active.name))) ?? (try! Store(directory: nil))
@@ -140,17 +175,105 @@ public final class AppModel {
             features = FeatureBootstrap.resolve(store: FeatureStore(prefs: prefs), existingInstall: prefs.bool(forKey: "onboarded"),
                                                 noteCount: { ws.notes().count })
         }
-        let client = APIClient(baseURLs: environment.fixedAPI.map { [$0] } ?? [], secrets: secrets, platform: environment.platform)
         workspace = ws
         api = client
         sync = SyncEngine(workspace: ws, api: client)
+        let cacheURL = partitions.root.appendingPathComponent("discovery-cache.json")
+        let telemetryTx = telemetryTransport ?? APITelemetryTransport(api: client) {
+            if client.baseURLs.isEmpty { client.baseURLs = await EndpointResolver(cacheURL: cacheURL).resolve() }
+        }
+        telemetry = Telemetry(store: DefaultsTelemetryStore(prefs), transport: telemetryTx, platform: environment.platform,
+                              now: now ?? Date.init, account: { client.signedIn ? client.session?.userId : nil },
+                              available: !environment.demo, autoFlush: telemetryTransport == nil)
+        usageStatistics = telemetry.enabled
         session = api.session
+        fileLimits = cachedFileLimits()
         workspace.ensureDefaultList()
         // Emptying old notes from Trash is Notes work: only while Notes is on (Todo-first desktop spec LIFE-01, T20).
         if notesOn { workspace.purgeOldTrash() }
+        OpenedCopies.removeAll() // attachment copies handed to other apps last time (CTRL-13)
+        shared.app = self
         observe()
         reload()
+        startTelemetry()
         Task { await configureSync() }
+    }
+
+    // MARK: - Usage statistics (AL1-SPEC-0011 §3–§6, §4 crash-free sessions)
+
+    /// Records one registry event when usage statistics are on (never otherwise).
+    public func track(_ event: TelemetryEvent) { telemetry.track(event) }
+
+    /// Settings → Privacy & data → Share usage statistics.
+    public func setUsageStatistics(_ on: Bool) {
+        telemetry.setEnabled(on)
+        usageStatistics = telemetry.enabled
+    }
+
+    /// At launch: the previous run's crash (a running marker without a clean exit) is counted, this launch recorded and a
+    /// last-resort handler installed. The marker is cleared on a clean exit (Mac: quitting; iPhone: the background, where
+    /// the system may end the app without a crash) and set again in the foreground.
+    private func startTelemetry() {
+        guard telemetry.available else { return }
+        telemetry.start()
+        telemetry.installCrashHandler()
+        let center = NotificationCenter.default
+        let t = telemetry
+        #if os(macOS)
+        lifecycleObservers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in t.cleanExit() })
+        #elseif canImport(UIKit)
+        lifecycleObservers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in t.cleanExit() })
+        lifecycleObservers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in t.resume() })
+        #endif
+    }
+
+    /// The registry's name for the view a task is added in.
+    static func telemetryView(_ source: TaskSource) -> TelemetryEvent.TaskView {
+        switch source {
+        case .view(.myDay): return .myday
+        case .view(.important): return .important
+        case .view(.planned): return .planned
+        case .list: return .list
+        default: return .other
+        }
+    }
+
+    /// Creates a list (sidebar, menu) and counts it.
+    @discardableResult
+    public func addList(name: String, groupId: String? = nil) throws -> TaskList {
+        let l = try workspace.addList(name: name, groupId: groupId)
+        track(.listCreated)
+        return l
+    }
+
+    /// Deletes a list (its tasks moved to the default list or deleted, as chosen) and counts it.
+    public func deleteList(_ id: String, moveTasksToDefault: Bool) throws {
+        try workspace.deleteList(id, moveTasksToDefault: moveTasksToDefault)
+        track(.listDeleted)
+    }
+
+    /// Puts a tag on a task, note or event and counts it; a color tag on a task also counts its canonical color (never the
+    /// tag's name).
+    public func assignTag(_ tagId: String, objectType: String, ref: String) throws {
+        try workspace.assign(tagId: tagId, objectType: objectType, ref: ref)
+        if let o = TelemetryEvent.TagObject(rawValue: objectType) { track(.tagApplied(o)) }
+        if objectType == "task", let name = tags.first(where: { $0.id == tagId })?.name ?? workspace.tags().first(where: { $0.id == tagId })?.name,
+           let color = ColorTag(tagName: name) {
+            track(.colorTagApplied(color))
+        }
+    }
+
+    /// A task added somewhere other than the composer (Planned agenda, Calendar day).
+    public func taskAdded(in view: TelemetryEvent.TaskView) { track(.taskCreated(view)) }
+
+    /// Links the app handles itself before the shell's own routes: an invitation to a shared list
+    /// (`heygenda://shared/join#<code>`, the legacy schemes, or the Web join link). The invitation is previewed, never
+    /// joined by the link alone. Returns false for any other link.
+    @discardableResult
+    public func openLink(_ url: URL) -> Bool {
+        guard let token = SharedListRules.inviteToken(from: url) else { return false }
+        shared.showInvite(token)
+        return true
     }
 
     private func observe() {
@@ -211,6 +334,7 @@ public final class AppModel {
         let before = task.json
         let completing = !task.completed
         workspace.setCompleted(task.id, completing)
+        track(completing ? .taskCompleted : .taskReopened)
         if completing {
             offerUndo(task.recurrence != nil && task.dueDate != nil ? "Moved to the next occurrence" : "Completed") { [weak self] in
                 guard let self else { return }
@@ -223,6 +347,7 @@ public final class AppModel {
 
     public func delete(_ task: TodoTask) {
         guard let json = workspace.deleteTask(task.id) else { return }
+        track(.taskDeleted)
         offerUndo("Task deleted") { [weak self] in self?.workspace.restore(.task, json) }
     }
 
@@ -300,6 +425,9 @@ public final class AppModel {
         }
         await sync.setNotesActive(notesOn)
         if api.signedIn { scheduleSync(delay: 0.5) }
+        // Signed in while the space list was incomplete (AL1-SPEC-0022 section 13): look for the space again.
+        if api.signedIn, api.session?.tenantId == nil { try? await resolveSpace() }
+        await refreshFileLimits()
     }
 
     /// Endpoints are looked up only once the user starts using the cloud (opt-in, ADR 0001).
@@ -327,33 +455,80 @@ public final class AppModel {
 
     public func startSignIn(email: String) async throws -> APIClient.Challenge {
         try await ensureEndpoints()
-        return try await api.startSignIn(email: email)
+        let challenge = try await api.startSignIn(email: email)
+        track(.registrationStarted) // recorded as a guest
+        return challenge
     }
 
-    /// After the code is verified: switch to this account's partition (isolation), then load the plan.
+    /// After the code is verified: switch to this account's partition (isolation), then load the plan. The identity
+    /// bridge (analytics spec §3.2–3.3): `registration_done` is recorded signed in right after the verification, so it
+    /// goes with the account's token and links this installation; events recorded before stay a guest's.
     public func verify(email: String, code: String, challenge: APIClient.Challenge) async throws {
-        try await api.verify(email: email, code: code, challengeId: challenge.id, deviceName: deviceName)
+        let before = api.session
+        let created = try await api.verify(email: email, code: code, challengeId: challenge.id, deviceName: deviceName)
         guard let s = api.session else { return }
+        track(.registrationDone(newAccount: created))
         let entry = partitions.select(forUser: s.userId)
         if workspace.store.directory?.lastPathComponent != entry.name { try switchPartition(to: entry.name) }
         session = s
-        let space = try await api.personalSpace()
-        var info = s
+        // The space this device already knows for the account (its partition, or the session it is signing in again to).
+        knownSpace = entry.tenantId ?? (before?.userId == s.userId ? before?.tenantId : nil)
+        try await resolveSpace()
+    }
+
+    /// The space this account's data on this device belongs to, kept while the space list is incomplete.
+    private var knownSpace: String?
+    private var spaceRetry: Task<Void, Never>?
+
+    /// Finds (or, from a complete list only, creates) the personal space and loads its plan. When the space list is
+    /// incomplete (AL1-SPEC-0022 §13) and no space is known here yet, the account stays signed in without a space,
+    /// says so plainly and tries again later; nothing is created and nothing on this device changes.
+    func resolveSpace(attempt: Int = 0) async throws {
+        guard var info = api.session else { return }
+        let space: APIClient.Space
+        do {
+            space = try await api.personalSpace(known: info.tenantId ?? knownSpace)
+        } catch let e as APIError where e.isSpacesIncomplete {
+            syncStatus = SyncStatus(state: .errorRetryable, message: e.message)
+            retrySpaceLater(attempt: attempt)
+            await refreshFileLimits()
+            return
+        }
+        spaceRetry?.cancel()
+        spaceRetry = nil
+        guard api.session?.userId == info.userId else { return }
         info.tenantId = space.id
         info.tenantName = space.name
         api.session = info
         session = info
         entitlements = try? await api.entitlements(tenant: space.id)
-        syncStatus = SyncStatus(state: .readyOff)
+        if !info.syncEnabled { syncStatus = SyncStatus(state: .readyOff) }
+        shared.reset()
+        Task { await shared.refresh() }
+        await refreshFileLimits()
+    }
+
+    private func retrySpaceLater(attempt: Int) {
+        spaceRetry?.cancel()
+        guard attempt < 6 else { return }
+        spaceRetry = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(min(30 << attempt, 900)) * 1_000_000_000)
+            guard !Task.isCancelled, let self, self.api.signedIn, self.api.session?.tenantId == nil else { return }
+            do { try await self.resolveSpace(attempt: attempt + 1) } catch { self.retrySpaceLater(attempt: attempt + 1) }
+        }
     }
 
     public func mergePreview() async -> MergePreview { await sync.preview() }
 
     public func enableSync() async {
-        guard let tenant = api.session?.tenantId else { return }
+        guard let s = api.session, let tenant = s.tenantId else { return }
+        // Only this account's own partition is ever merged into its space (MIG-09).
+        guard partitions.active.userId == s.userId, workspace.store.directory?.lastPathComponent == partitions.active.name else { return }
         partitions.bind(tenantId: tenant)
         syncStatus = await sync.enable(tenantId: tenant)
         session = api.session
+        if session?.syncEnabled == true { track(.syncEnabled) }
+        await refreshFileLimits()
     }
 
     public func pauseSync() async {
@@ -363,15 +538,24 @@ public final class AppModel {
     }
 
     public func refreshAccount() async {
-        guard let tenant = api.session?.tenantId else { return }
+        guard let tenant = api.session?.tenantId else {
+            if api.signedIn { try? await resolveSpace() }
+            return
+        }
         entitlements = try? await api.entitlements(tenant: tenant)
+        await refreshFileLimits()
     }
 
     /// Ends the session on the server and here. `removeData` deletes this account's local copy (user-controlled).
     public func signOut(removeData: Bool) async {
+        // The shared lists' copy never outlives the sign-in on this device (§3.5): queued changes are sent first.
+        await shared.forgetThisDevice()
         await api.signOut()
         session = nil
         entitlements = nil
+        fileLimits = .local
+        spaceRetry?.cancel()
+        knownSpace = nil
         partitions.signedOut(removeData: removeData)
         try? switchPartition(to: partitions.active.name)
         syncStatus = SyncStatus(state: .signInRequired)
@@ -381,9 +565,27 @@ public final class AppModel {
     public func deleteLocalData() {
         let name = partitions.active.name
         notifier.cancelAll()
+        shared.reset()
         workspace = Workspace(store: try! Store(directory: nil), reminders: notifier)
         partitions.wipe(name)
         try? switchPartition(to: name)
+    }
+
+    /// Before anything is opened (AL1-SPEC-0011 MIG-09): the partition shown must belong to the signed-in account, and
+    /// none bound to an account is shown without one. The two are written at different moments (the session at sign-in
+    /// and sign-out, the partition registry just after), so an app stopped in between would otherwise open one account's
+    /// data under another account's session (and sync it into that account's space), or show it signed out.
+    static func reconcile(_ partitions: Partitions, with api: APIClient) {
+        if api.signedIn, var s = api.session {
+            if partitions.active.userId != s.userId { partitions.select(forUser: s.userId) }
+            // Bound to another space of this account: never merge into it silently; Cloud Sync is turned on again by the user.
+            if let bound = partitions.active.tenantId, s.syncEnabled, s.tenantId != bound {
+                s.syncEnabled = false
+                api.session = s
+            }
+        } else if partitions.active.userId != nil {
+            partitions.signedOut(removeData: false)
+        }
     }
 
     private func switchPartition(to name: String) throws {

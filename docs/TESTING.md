@@ -19,8 +19,13 @@ skipped when its environment is not set).
 
 ## End-to-end against the real backend
 
-`DevServerIntegrationTests` signs in two devices of one disposable account (`…@example.invalid`) on the backend's own
-devserver and checks convergence, conflicts, completion history, deletes and logout.
+`DevServerIntegrationTests` signs in two devices of one disposable account (`…@example.test`; the backend refuses
+`.invalid` addresses for sign-in, and the devserver writes codes to `codes.json` instead of sending mail) on the backend's
+own devserver and checks convergence, conflicts, completion history, deletes and logout. `sharedListsBetweenTwoAccounts`
+uses two disposable accounts for shared lists: invite (token from `codes.json`), preview, join, ticks, comments, an edit
+conflict, a queued offline tick, mute, email preferences, roles, leave and delete. `DevServerMigrationTests`
+(HeyGendaAppModelTests) runs the guest-to-account scenarios MIG-01/03/04/09/12 on the real app model with two
+accounts.
 
 ```sh
 # in heygenda-backend (read-only use; build output outside the repository)
@@ -30,7 +35,7 @@ go build -o /tmp/devserver ./cmd/devserver
 HEYGENDA_DEVSERVER_URL=http://127.0.0.1:18080 HEYGENDA_DEVSERVER_DIR=/tmp/a1dev swift test --filter DevServer
 ```
 
-The devserver currently needs its planning ceilings set in code (see DELIVERY-NOTES, backend requests). Last run
+The devserver currently needs its planning ceilings set in code (see DELIVERY-NOTES, backend requests). Last run 2026-12-10: both **passed** (67.8 s and 135.6 s). Earlier run
 2026-11-28: **passed** in 70.5 s (it waits 61 s between the two sign-ins because of the per-address rate limit).
 
 ## App checks
@@ -60,13 +65,21 @@ python3 tools/visual_compare.py BASELINE CANDIDATE DIFF      # screenshots again
 ```
 
 CI runs the lint and its self-tests (`ui-gate`) and compares the screenshots generated on the runner with the
-committed set in `docs/screenshots/macos` (`ui-visual`): a missing image, a size change or more than 0.002 % of changed
-pixels fails, and the job uploads the new set (`macos-screenshots-ci`) and the diffs (`macos-visual-diff`).
+committed set in `docs/screenshots/macos` (`ui-visual`): a missing image, a size change or more than 0.002 % of
+pixels changed by more than 8 in any channel fails (`--channel 8`, tightened from 24 on 2026-12-10), and the job
+uploads the new set (`macos-screenshots-ci`) and the diffs (`macos-visual-diff`).
 
-Visual baselines: the committed screenshots are the reviewed baselines. To change them, download
-`macos-screenshots-ci` from the `ui-visual` run of the change, look at every changed image at real size in both
-themes, commit the set with the change and say in the commit message which images changed and why. Never commit a
-set that was not looked at. heygenda-ios mirrors HeyGendaKit, `design/` and `tools/` and runs the same gate on its
+Visual baselines: the committed screenshots are the reviewed baselines. To change them, push the change to a
+`candidates/<name>` branch: on those branches `ui-visual` does not compare but commits the screenshots it generated
+back to the branch (`Visual candidates from CI run …`), so they can be fetched without an Actions token. Look at every
+changed image at real size in both themes, then bring the change and the reviewed set to `main` together and say in
+the commit message which images changed and why. (Downloading `macos-screenshots-ci` from a `main` run works too.)
+Never commit a set that was not looked at.
+
+Local gate (pre-commit and pre-push): `git config core.hooksPath .githooks` once; then stage the change and run
+`python3 -I tools/quality_gate.py`. It runs the gate's tool tests, the design lint, the brand pins, the Mac build and the
+HeyGendaKit tests on exactly the staged tree and writes `.ui-quality/report.*`; the hooks refuse a UI-affecting commit
+or push without a passing report for that tree. The XCUITests and the visual comparison are CI-only (`ui-gate.json`). heygenda-ios mirrors HeyGendaKit, `design/` and `tools/` and runs the same gate on its
 iPhone set.
 
 ## CI
@@ -77,6 +90,6 @@ additionally runs the kit tests on the iOS Simulator, XCUITests and the iPhone s
 
 ## Not covered yet
 
-Cross-client sync with the Android and Windows apps and with the DEV deployment (see DELIVERY-NOTES blockers),
-XCUITest for the Mac (no Xcode locally; the Mac app is built with SwiftPM), ten mail accounts and mail rules (mail is
-not available on Apple yet).
+Cross-client sync with the Android and Windows apps and with the DEV deployment (DEV sign-in of disposable accounts,
+BL-024; see DELIVERY-NOTES), Mac XCUITests and iPhone builds on a machine without Xcode (they run in CI), dragging in
+the navigation driven by a UI test, ten mail accounts and mail rules (mail is not available on Apple yet).

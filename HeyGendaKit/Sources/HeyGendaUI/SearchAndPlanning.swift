@@ -62,7 +62,9 @@ public struct SearchView: View {
     }
 }
 
-/// "Plan for me": topic → server-generated preview → add as tasks. Shows allowance and limit errors.
+/// "Plan for me": topic → server-generated preview → add as tasks. Shows allowance and limit errors. Guests and plans
+/// without Plan for me see the unlock banner instead of a working form, and no generate request is sent (analytics spec
+/// §8.1–8.2).
 public struct PlanForMeView: View {
     @Environment(\.palette) var p
     @Environment(AppModel.self) var model
@@ -72,20 +74,25 @@ public struct PlanForMeView: View {
     @State private var detail = "balanced"
     @State private var plan: PlanPreview?
     @State private var quota: PlanQuota?
-    @State private var enabled: Bool?
+    @State private var access: PlanAccess?
     @State private var error: String?
     @State private var busy = false
     @State private var requestId = UUID().uuidString
     @State private var listId: String?
+    @State private var showAccount = false
+    @State private var showPlans = false
 
     public init() {}
+
+    var gate: MagicGate? { model.api.signedIn ? access?.gate : .account }
+    var ready: Bool { if case .ready? = access { return true }; return false }
 
     public var body: some View {
         NavigationStack {
             Form {
-                if !model.api.signedIn {
+                if let gate {
                     Section {
-                        Text("Plan for me runs on the Hey Genda cloud. Sign in under Settings → Account & Cloud to use it.").foregroundStyle(p.muted)
+                        MagicGateBanner(gate: gate, signIn: { showAccount = true }, viewPlans: { showPlans = true })
                     }
                 } else if let plan {
                     Section(plan.title) {
@@ -110,9 +117,13 @@ public struct PlanForMeView: View {
                             ForEach(model.lists) { Text($0.name).tag($0.id) }
                         }
                         Button("Add \(plan.tasks.count) tasks") {
-                            model.attempt { let added = try model.workspace.addPlan(plan, to: listId); model.show("Added \(added.count) tasks"); dismiss() }
+                            model.attempt {
+                                let added = try model.workspace.addPlan(plan, to: listId)
+                                model.track(.planResult(.saved))
+                                model.show("Added \(added.count) tasks"); dismiss()
+                            }
                         }
-                        Button("Try another plan") { self.plan = nil; requestId = UUID().uuidString }
+                        Button("Try another plan") { self.plan = nil; requestId = UUID().uuidString; model.track(.planResult(.discarded)) }
                     }
                 } else {
                     Section {
@@ -128,31 +139,105 @@ public struct PlanForMeView: View {
                     }
                     Section {
                         Button {
+                            guard let access else { return }
                             busy = true; error = nil
                             Task {
                                 do {
-                                    let (preview, q) = try await Planner(api: model.api).generate(topic: topic, period: period, detail: detail, requestId: requestId)
+                                    let (preview, q) = try await Planner(api: model.api).generate(access: access, topic: topic, period: period, detail: detail, requestId: requestId)
                                     plan = preview; quota = q
+                                } catch let e as PlanningError {
+                                    if let g = e.gate { self.access = .gate(g) } else { self.error = e.localizedDescription }
                                 } catch { self.error = error.localizedDescription }
                                 busy = false
                             }
                         } label: { HStack { Text("Make a plan"); if busy { Spacer(); ProgressView() } } }
-                        .disabled(topic.trimmingCharacters(in: .whitespaces).isEmpty || busy || enabled == false)
+                        .disabled(topic.trimmingCharacters(in: .whitespaces).isEmpty || busy || !ready)
                     }
                 }
                 if let error { Section { Text(error).foregroundStyle(p.danger) } }
-                if let quota { Section("This month") { QuotaRow(quota: quota) } }
-                if enabled == false { Section { Text("Plan for me is turned off for now.").foregroundStyle(p.muted) } }
+                if gate == nil, let quota { Section("This month") { QuotaRow(quota: quota) } }
+                if access == .off { Section { Text("Plan for me is turned off for now.").foregroundStyle(p.muted) } }
+                if case .unavailable(let m)? = access { Section { Text(m).foregroundStyle(p.muted) } }
             }
             .formStyle(.grouped)
             .navigationTitle("Plan for me")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .task {
-                guard model.api.signedIn else { return }
-                if let r = try? await Planner(api: model.api).quota() { enabled = r.enabled; quota = r.quota }
+            .navigationDestination(isPresented: $showAccount) { AccountSettings().navigationTitle("Account & Cloud") }
+            .navigationDestination(isPresented: $showPlans) { PlansCatalogView().navigationTitle("Plans") }
+            // Evaluated again after signing in or out (never a request for a guest; nothing is generated on its own).
+            .task(id: model.session?.tenantId) {
+                let a = await Planner(api: model.api).access()
+                access = a
+                if case .ready(let q) = a { quota = q }
             }
         }
         .frame(minWidth: 440, minHeight: 520)
+    }
+}
+
+/// The inline unlock banner (analytics spec §8.2) with the shared words. Counted once per display; leaving it without a
+/// choice counts as dismissed (only with usage statistics on).
+struct MagicGateBanner: View {
+    @Environment(\.palette) var p
+    @Environment(AppModel.self) var model
+    let gate: MagicGate
+    let signIn: () -> Void
+    let viewPlans: () -> Void
+    @State private var chose = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Label(MagicGateText.title(gate), systemImage: "lock").font(.headline).foregroundStyle(p.text)
+            Text(MagicGateText.body(gate)).font(.callout).foregroundStyle(p.muted)
+            HStack(spacing: Space.m) {
+                if gate == .account {
+                    Button(MagicGateText.signIn) { chose = true; model.track(.gateClicked(gate, .signIn)); signIn() }
+                        .buttonStyle(.borderedProminent).accessibilityIdentifier("MagicGateSignIn")
+                }
+                Button(MagicGateText.viewPlans) { chose = true; model.track(.gateClicked(gate, .viewPlans)); viewPlans() }
+                    .buttonStyle(.bordered).accessibilityIdentifier("MagicGateViewPlans")
+            }
+        }
+        .padding(.vertical, Space.xs)
+        .accessibilityIdentifier("MagicGate")
+        .onAppear { chose = false; model.track(.gateShown(gate)) }
+        .onDisappear { if !chose { model.track(.gateDismissed(gate)) } }
+    }
+}
+
+/// The published plans with their approved prices, read only (no checkout, no purchase, no store products: D-006).
+struct PlansCatalogView: View {
+    var body: some View { Form { PlansSection() }.formStyle(.grouped) }
+}
+
+struct PlansSection: View {
+    @Environment(\.palette) var p
+    @Environment(AppModel.self) var model
+    @State private var catalog: PlanCatalog?
+    @State private var failed = false
+
+    var body: some View {
+        Section {
+            if let catalog {
+                ForEach(catalog.plans) { plan in
+                    VStack(alignment: .leading, spacing: 2) {
+                        LabeledContent(plan.name, value: plan.priceText())
+                        if !plan.description.isEmpty { Text(plan.description).font(.caption).foregroundStyle(p.muted) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } else {
+                Text(failed ? "Plans can't be shown right now. Check the connection and try again." : "Loading…").foregroundStyle(p.muted)
+            }
+        } header: { Text("Plans") } footer: {
+            Text("Prices include VAT. " + PlanCatalog.notForSale)
+        }
+        .task {
+            do {
+                try await model.ensureEndpoints()
+                catalog = try await model.api.planCatalog()
+            } catch { failed = true }
+        }
     }
 }
 

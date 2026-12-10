@@ -122,4 +122,23 @@ final class FirstLaunchUITests: XCTestCase {
         XCTAssertTrue(again.buttons["Previous day"].waitForExistence(timeout: 5), "List is remembered")
         again.terminate()
     }
+
+    // Todo-first desktop spec T18: with Notes off, a note link opens nothing and turns nothing on; the app says how to
+    // turn Notes on and stays in To-do.
+    func testANoteLinkWithNotesOffOpensNothingAndSaysHowToTurnNotesOn() {
+        let profile = "links-\(UUID().uuidString)"
+        let app = launch(profile)
+        XCTAssertTrue(app.buttons["Start empty"].waitForExistence(timeout: 30))
+        app.buttons["Start empty"].click()
+        XCTAssertTrue(waitGone(app.staticTexts["Welcome to Hey Genda"]), "the welcome closes")
+        XCTAssertTrue(app.buttons["To-do"].waitForExistence(timeout: 10))
+
+        app.open(URL(string: "heygenda://note/0123456789abcdef0123456789abcdef")!)
+        XCTAssertTrue(app.staticTexts["Turn on Notes in Settings → Features to open notes."].waitForExistence(timeout: 10),
+                      "the app says how to turn Notes on")
+        XCTAssertFalse(app.buttons["Notes"].exists, "Notes stays off")
+        XCTAssertFalse(app.buttons["Mail"].exists, "Mail stays off")
+        XCTAssertTrue(app.buttons["To-do"].exists, "To-do stays open")
+        app.terminate()
+    }
 }

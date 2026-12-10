@@ -51,6 +51,9 @@ public struct CalendarView: View {
         .padding(.top, Space.s)
         .sheet(item: $editing) { e in EventEditor(event: e).environment(model) }
         .onChange(of: model.route) { _, r in if case .event(let id)? = r, let e = model.event(id) { editing = e; model.route = nil } }
+        // Calendar adoption (AL1-SPEC-0023 §8): the month view opened (the agenda has no registry mode).
+        .onAppear { if mode == .month { model.track(.calendarMonthOpened) } }
+        .onChange(of: mode) { _, m in if m == .month { model.track(.calendarMonthOpened) } }
     }
 
     // MARK: Month
@@ -64,11 +67,11 @@ public struct CalendarView: View {
         let symbols = Calendar.current.veryShortWeekdaySymbols
         return VStack(spacing: 6) {
             HStack {
-                Button { month = first.adding(months: -1) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }.buttonStyle(.plain).accessibilityLabel("Previous month")
+                Button { month = first.adding(months: -1); model.track(.calendarMonthNavigated(.prev)) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }.buttonStyle(.plain).accessibilityLabel("Previous month")
                 Spacer()
                 Text(Format.monthTitle(first)).font(.headline).foregroundStyle(p.text)
                 Spacer()
-                Button { month = first.adding(months: 1) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }.buttonStyle(.plain).accessibilityLabel("Next month")
+                Button { month = first.adding(months: 1); model.track(.calendarMonthNavigated(.next)) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }.buttonStyle(.plain).accessibilityLabel("Next month")
             }
             .foregroundStyle(p.text)
             HStack { ForEach(weekdays, id: \.self) { w in Text(symbols[w - 1]).font(.caption).foregroundStyle(p.muted).frame(maxWidth: .infinity) } }
@@ -112,7 +115,7 @@ public struct CalendarView: View {
                 Spacer()
                 Menu {
                     Button("New event") { editing = newEvent(on: day) }
-                    Button("New task due this day") { model.attempt { let t = try model.workspace.addTask(title: "New task", due: day); openTask(t.id) } }
+                    Button("New task due this day") { model.attempt { let t = try model.workspace.addTask(title: "New task", due: day); model.taskAdded(in: .other); openTask(t.id) } }
                 } label: { Image(systemName: "plus.circle").foregroundStyle(p.accent) }
                     .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Add to this day")
             }

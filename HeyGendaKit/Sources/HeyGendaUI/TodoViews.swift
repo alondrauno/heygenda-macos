@@ -5,11 +5,14 @@ import SwiftUI
 public enum TaskSource: Hashable, Sendable {
     case view(SmartView)
     case list(String)
+    /// A shared list (AL1-SPEC-0010 §3): its own screen, served from the cloud with an offline copy.
+    case shared(String)
 
     public var key: String {
         switch self {
         case .view(let v): return v.rawValue
         case .list(let id): return "list:" + id
+        case .shared(let id): return "shared:" + id
         }
     }
 }
@@ -19,6 +22,7 @@ public extension AppModel {
         switch source {
         case .view(let v): return v.title
         case .list(let id): return list(id)?.name ?? "List"
+        case .shared(let id): return shared.list(id)?.name ?? "Shared list"
         }
     }
 
@@ -31,6 +35,8 @@ public extension AppModel {
             result = TaskRules.select(v, tasks, now: now, sort: sort(for: source), status: statusFilter, zone: zone)
         case .list(let id):
             result = TaskRules.sort(tasks.filter { $0.listId == id && TaskRules.statusMatches($0, statusFilter) }, by: sort(for: source))
+        case .shared:
+            return [] // shared tasks are not local tasks (SharedListScreen)
         }
         if let tagFilter {
             let ids = Set(tagLinks.filter { $0.tagId == tagFilter && $0.objectType == "task" }.map(\.objectRef))
@@ -39,18 +45,30 @@ public extension AppModel {
         return result
     }
 
-    func addTask(_ title: String, in source: TaskSource) -> TodoTask? {
+    /// Quick add in context. The typed line is read for a date, time, repeat and "!" (BL-030: "Call Sam tomorrow 3pm",
+    /// "Pay rent every month on the 1st"); what it names wins over the view's default date.
+    func addTask(_ typed: String, in source: TaskSource) -> TodoTask? {
+        let parsed = NaturalDateParser.parse(typed, now: now, zone: zone)
+        let title = parsed.title
         var created: TodoTask?
         attempt {
             switch source {
             case .view(.myDay): created = try workspace.addTask(title: title, myDay: true)
             case .view(.important): created = try workspace.addTask(title: title, important: true)
-            case .view(.planned), .view(.upcoming): created = try workspace.addTask(title: title, due: today)
+            case .view(.planned), .view(.upcoming): created = try workspace.addTask(title: title, due: parsed.dueDate ?? today)
             case .view: created = try workspace.addTask(title: title)
             case .list(let id): created = try workspace.addTask(title: title, listId: id)
+            case .shared: created = nil // added in the shared list's own screen
             }
         }
-        return created
+        if created != nil { track(.taskCreated(AppModel.telemetryView(source))) }
+        guard var task = created, parsed.hasSchedule || parsed.important else { return created }
+        if let due = parsed.dueDate { task.dueDate = due }
+        if let time = parsed.dueTime { task.dueTime = time }
+        if let rule = parsed.recurrence { task.recurrence = rule }
+        if parsed.important { task.important = true }
+        workspace.save(task)
+        return workspace.task(task.id) ?? task
     }
 }
 
@@ -68,6 +86,14 @@ public struct TaskListView: View {
     }
 
     public var body: some View {
+        if case .shared(let id) = source {
+            SharedListScreen(listId: id, compact: compact)
+        } else {
+            localBody
+        }
+    }
+
+    @ViewBuilder var localBody: some View {
         let items = model.tasks(for: source, tagFilter: tagFilter)
         VStack(spacing: 0) {
             header(count: items.filter { !$0.completed }.count)
@@ -244,16 +270,19 @@ public struct TaskDetailView: View {
                 .padding(Space.l)
             }
             .background(p.chrome)
+            .environment(\.timeZone, model.zone) // dates and times in the app's zone (the same as the lists)
             .onAppear { draftTitle = task.title; draftNotes = task.notes }
             .onChange(of: taskId) { draftTitle = model.task(taskId)?.title ?? ""; draftNotes = model.task(taskId)?.notes ?? "" }
             .sheet(isPresented: $showTags) { TagPicker(objectType: "task", ref: task.id) }
             .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                guard case .success(let urls) = result else { return }
+                guard case .success(let urls) = result, model.canAddFiles else { return }
+                var files: [(data: Data, name: String)] = []
                 for url in urls {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    model.attempt { _ = try model.workspace.attach(try Data(contentsOf: url), fileName: url.lastPathComponent, to: task.id) }
+                    model.attempt { files.append((try Data(contentsOf: url), url.lastPathComponent)) }
                 }
+                model.attachFiles(files, to: task.id)
             }
             .confirmationDialog("Delete “\(task.title)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete task", role: .destructive) { model.delete(task); dismiss() }
@@ -516,7 +545,19 @@ public struct TaskDetailView: View {
                     Image(systemName: "paperclip").foregroundStyle(p.muted)
                     Text("Files").foregroundStyle(p.text)
                     Spacer()
-                    Button("Add file") { showFiles = true }.buttonStyle(.plain).foregroundStyle(p.accent)
+                    // A plan without attachments (T18): no way to add a file; files already here stay openable.
+                    if model.canAddFiles {
+                        let full = model.fileLimits.maxPerTask.map { task.attachments.count >= $0 } ?? false
+                        Button("Add file") { showFiles = true }.buttonStyle(.plain).foregroundStyle(full ? p.muted : p.accent)
+                            .disabled(full)
+                            .help(full ? "A task can have at most \(model.fileLimits.maxPerTask ?? 0) files." : "Add file")
+                            .accessibilityIdentifier("task-add-file")
+                    }
+                }
+                if !model.canAddFiles {
+                    Text(AttachmentAccess.planNote).font(.caption).foregroundStyle(p.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("attachments-plan-note")
                 }
                 ForEach(task.attachments) { a in AttachmentRow(task: task, attachment: a) }
             }
@@ -576,6 +617,9 @@ struct AttachmentRow: View {
                 }
                 ShareLink(item: local) { Image(systemName: "square.and.arrow.up") }.buttonStyle(.plain).foregroundStyle(p.accent)
                     .accessibilityLabel("Share \(attachment.fileName)")
+            } else if attachment.sha256 != nil, model.fileLimits.access == .unavailable {
+                // The plan has no attachments: the cloud copy can't be downloaded here (T18).
+                Text("Not on this device").font(.caption).foregroundStyle(p.muted)
             } else if attachment.sha256 != nil {
                 Button("Download") {
                     busy = true
@@ -598,11 +642,8 @@ struct AttachmentRow: View {
     }
 
     func open(_ url: URL) {
-        // A private copy with the original name, so the viewer shows it properly.
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        let named = tmp.appendingPathComponent(FileSniffer.safeFileName(attachment.fileName))
-        try? FileManager.default.copyItem(at: url, to: named)
+        // A private copy with the original name, so the viewer shows it properly; removed at the next launch.
+        guard let named = try? OpenedCopies.copy(url, named: FileSniffer.safeFileName(attachment.fileName)) else { return }
         openURL(named)
     }
 }

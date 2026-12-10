@@ -100,8 +100,10 @@ public actor SyncEngine {
             try await pull(tenant)
             try mergeDuplicateTags()
             try await downloadPictures(tenant)
-            // Conflict copies are created while pushing: send them in this same run.
-            if store.outbox().contains(where: { !$0.attempted }) { try await push(tenant) }
+            // Conflict copies are created while pushing, and each task change carries one completion record (history
+            // made before Cloud Sync included): send what is waiting in this same run, in a bounded number of rounds.
+            var rounds = 0
+            while rounds < 20, store.outbox().contains(where: { !$0.attempted }) { try await push(tenant); rounds += 1 }
             let waiting = store.outbox().count
             set(.synced, waiting > 0 ? "\(waiting) changes still waiting" : nil, synced: true)
         } catch let e as APIError {
@@ -262,6 +264,7 @@ public actor SyncEngine {
             }
         case "conflict":
             try store.write { db in
+                if try self.adoptOwnEarlierCreate(row, result, in: db) { return }
                 try self.keepBoth(row, current: result.object("current"), currentDeleted: result.bool("current_deleted") == true, in: db)
                 try Store.completeOutbox(row.kind, row.id, mutationId: row.mutationId, in: db)
             }
@@ -276,6 +279,21 @@ public actor SyncEngine {
                 try Store.completeOutbox(row.kind, row.id, mutationId: row.mutationId, in: db)
             }
         }
+    }
+
+    /// A create answered "already exists" for an item that never synced here, where the cloud's copy is the one this
+    /// device created (same id and creation time): an earlier push was applied but its answer was lost (a dropped
+    /// connection mid-merge, AL1-SPEC-0011 MIG-06), and the item was edited since, so the retry got a new mutation id.
+    /// The cloud copy becomes the base and the local edits go up as a patch: no conflict copy, no duplicate.
+    func adoptOwnEarlierCreate(_ row: OutboxRow, _ result: JSONObject, in db: Database) throws -> Bool {
+        guard result.string("code") == "ALREADY_EXISTS", let current = result.object("current"), let version = current.int("version"),
+              let remote = current.object(row.kind.envelopeKey),
+              let mine = try Store.record(row.kind, row.id, in: db), mine.version == nil, mine.deletedUtc == nil,
+              let created = mine.json.string("createdUtc"), remote.string("createdUtc") == created else { return false }
+        try Store.setSynced(row.kind, row.id, version: version, remote: remote, in: db)
+        try Store.completeOutbox(row.kind, row.id, mutationId: row.mutationId, in: db)
+        if Wire.diff(remote: remote, local: Wire.outgoing(row.kind, mine.json)).isEmpty == false { try Store.enqueue(row.kind, row.id, in: db) }
+        return true
     }
 
     func title(_ kind: Kind, _ id: String, in db: Database) throws -> String {
@@ -407,7 +425,40 @@ public actor SyncEngine {
             }
             return
         }
+        if merging, try keepNeverSyncedLocal(kind, record, in: db) { return }
         try applyRecord(kind, record, force: false, in: db)
+    }
+
+    /// First merge (bootstrap): the cloud has an item under the id of one made here that never synced. The local
+    /// version is never silently replaced (AL1-SPEC-0011 MIG-05): the same object this device created earlier (same
+    /// creation time, edited since its create was applied) keeps its edits as a patch; a different object with that id
+    /// is kept as a conflict copy and reported, and the cloud's version takes the id. Returns true when handled here.
+    func keepNeverSyncedLocal(_ kind: Kind, _ record: JSONObject, in db: Database) throws -> Bool {
+        guard let version = record.int("version"), let remote = record.object(kind.envelopeKey), let id = remote.string("id"),
+              let mine = try Store.record(kind, id, in: db), mine.version == nil, mine.deletedUtc == nil else { return false }
+        let local = Wire.outgoing(kind, mine.json)
+        let differs = Set(local.keys).union(remote.keys).subtracting(["modifiedUtc"]).contains { !JSONValue.sameValue(local[$0], remote[$0]) }
+        guard differs else { return false }
+        if let created = local.string("createdUtc"), remote.string("createdUtc") == created {
+            try Store.setSynced(kind, id, version: version, remote: remote, in: db)
+            try Store.enqueue(kind, id, in: db)
+            return true
+        }
+        let now = Date(), copyId = Ids.newId()
+        var copy = mine.json
+        copy["id"] = .string(copyId)
+        copy["createdUtc"] = Instant.json(now); copy["modifiedUtc"] = Instant.json(now)
+        let itemTitle = try title(kind, id, in: db)
+        switch kind {
+        case .task: copy["title"] = .string(String((itemTitle + NoteMerge.conflictSuffix).prefix(TodoTask.titleMax)))
+        case .note, .event: copy["title"] = .string(String((itemTitle + NoteMerge.conflictSuffix).prefix(500)))
+        default: return false // containers and tags: the cloud's version wins; their contents keep their ids
+        }
+        try Store.put(kind, copy, in: db)
+        try Store.addIssue(kind, id, title: itemTitle,
+                           message: "The cloud already had a different item with the same id. The cloud's version is shown; yours was kept as a conflict copy.",
+                           copyId: kind == .note ? copyId : nil, in: db)
+        return false
     }
 
     func applyRecord(_ kind: Kind, _ record: JSONObject, force: Bool, in db: Database) throws {

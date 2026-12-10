@@ -12,6 +12,11 @@ public struct APIError: Error, LocalizedError, Sendable {
     public var errorDescription: String? { message }
 
     public static func network(_ message: String = "No connection.") -> APIError { APIError(status: 0, code: nil, message: message, body: nil) }
+
+    /// The account's space list came back incomplete (AL1-SPEC-0022 §13) and no space is known here yet: try later.
+    public static let spacesIncomplete = APIError(status: 503, code: "SPACES_PARTIAL",
+                                                  message: "Some of your spaces can't be reached right now. Hey Genda will try again; nothing was changed.", body: nil)
+    public var isSpacesIncomplete: Bool { code == "SPACES_PARTIAL" }
 }
 
 /// HTTP transport, replaceable in tests.
@@ -118,7 +123,9 @@ public final class APIClient: @unchecked Sendable {
         return Challenge(id: r.string("challenge_id") ?? "", resendAfter: Int(r.int("resend_after_seconds") ?? 60))
     }
 
-    public func verify(email: String, code: String, challengeId: String, deviceName: String) async throws {
+    /// Signs in; returns whether this verification created the account (`created`; false for an existing account).
+    @discardableResult
+    public func verify(email: String, code: String, challengeId: String, deviceName: String) async throws -> Bool {
         let body: JSONObject = ["email": .string(email), "code": .string(code), "challenge_id": .string(challengeId),
                                 "device": ["name": .string(String(deviceName.prefix(100))), "platform": .string(platform)]]
         let r = try await call("POST", "/v1/auth/email/verify", body: body, auth: false)
@@ -126,6 +133,7 @@ public final class APIClient: @unchecked Sendable {
         let user = r.object("user")
         session = SessionInfo(userId: user?.string("id") ?? "", email: user?.string("email") ?? email, tenantId: nil, tenantName: nil,
                               syncEnabled: false, deviceId: r.object("session")?.string("device_id"))
+        return r.bool("created") ?? false
     }
 
     private func storeTokens(_ r: JSONObject) {
@@ -236,16 +244,36 @@ public final class APIClient: @unchecked Sendable {
         public let id: String, type: String, name: String, role: String
     }
 
-    public func spaces() async throws -> [Space] {
-        let r = try await call("GET", "/v1/tenants")
-        return (r.array("tenants") ?? []).compactMap { $0.object }.map {
-            Space(id: $0.string("id") ?? "", type: $0.string("type") ?? "", name: $0.string("name") ?? "", role: $0.string("role") ?? "")
-        }
+    /// The spaces the account belongs to. `partial`: a cell holding some of them did not answer (AL1-SPEC-0022 §13):
+    /// the list is incomplete, a missing space is not known to be gone.
+    public struct SpaceList: Sendable, Equatable {
+        public let spaces: [Space]
+        public let partial: Bool
     }
 
-    /// The person's Personal space, created when the account has none yet.
-    public func personalSpace() async throws -> Space {
-        if let s = try await spaces().first(where: { $0.type == "personal" }) { return s }
+    public func spaceList() async throws -> SpaceList {
+        let r = try await call("GET", "/v1/tenants")
+        let spaces = (r.array("tenants") ?? []).compactMap { $0.object }.map {
+            Space(id: $0.string("id") ?? "", type: $0.string("type") ?? "", name: $0.string("name") ?? "", role: $0.string("role") ?? "")
+        }
+        return SpaceList(spaces: spaces, partial: r.bool("partial") == true)
+    }
+
+    public func spaces() async throws -> [Space] { try await spaceList().spaces }
+
+    /// The person's Personal space, created only when a complete list shows the account has none. From a partial list
+    /// (AL1-SPEC-0022 §13) nothing is created: the space already known on this device (`known`) is kept, and without one
+    /// `APIError.spacesIncomplete` asks to try again later, so a cell outage never makes a second personal space.
+    public func personalSpace(known: String? = nil) async throws -> Space {
+        let list = try await spaceList()
+        if let s = list.spaces.first(where: { $0.type == "personal" }) { return s }
+        if list.partial {
+            if let known, !known.isEmpty {
+                return list.spaces.first { $0.id == known }
+                    ?? Space(id: known, type: "personal", name: session?.tenantName ?? "My space", role: "owner")
+            }
+            throw APIError.spacesIncomplete
+        }
         let r = try await call("POST", "/v1/tenants", body: ["type": "personal"])
         return Space(id: r.string("id") ?? "", type: "personal", name: r.string("name") ?? "My space", role: "owner")
     }
@@ -253,6 +281,8 @@ public final class APIClient: @unchecked Sendable {
     public func entitlements(tenant: String) async throws -> JSONObject { try await call("GET", "/v1/me/entitlements", tenant: tenant) }
     public func planQuota(tenant: String) async throws -> JSONObject { try await call("GET", "/v1/planning/quota", tenant: tenant) }
     public func plans() async throws -> JSONObject { try await call("GET", "/v1/billing/plans", auth: false) }
+    /// The published plan catalog with its approved prices (read only: nothing can be bought in the app, D-006).
+    public func planCatalog() async throws -> PlanCatalog { PlanCatalog(try await plans()) }
     public func devices() async throws -> [JSONObject] { (try await call("GET", "/v1/devices").array("devices") ?? []).compactMap(\.object) }
     public func deleteAccount() async throws { try await call("DELETE", "/v1/me"); forgetSession() }
 }

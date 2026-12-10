@@ -31,6 +31,7 @@ public struct SettingsView: View {
     @Environment(\.palette) var p
     @Environment(AppModel.self) var model
     @State private var page: SettingsPage?
+    @FocusState private var sidebarFocused: Bool
     let compact: Bool
 
     public init(compact: Bool, page: SettingsPage? = nil) { self.compact = compact; _page = State(initialValue: page) }
@@ -53,14 +54,41 @@ public struct SettingsView: View {
             .navigationDestination(for: SettingsPage.self) { SettingsPageView(page: $0).navigationTitle($0.rawValue) }
         } else {
             NavigationSplitView {
-                List(SettingsPage.pages(model), selection: $page) { pg in Label(pg.rawValue, systemImage: pg.symbol).tag(pg) }
-                    .navigationSplitViewColumnWidth(200)
-                    .onAppear { takeRequest() }
+                // Rows draw their selection with the design tokens, so the sidebar keeps its contrast in both themes
+                // whether or not the window is active (AL1-SPEC-0014 Mac gate).
+                List(SettingsPage.pages(model)) { pg in
+                    let on = (page ?? .account) == pg
+                    Button { page = pg } label: {
+                        NavRow(symbol: pg.symbol, title: pg.rawValue, touch: false).selected(on).modifier(SidebarSelection(selected: on))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("settings-page-\(pg.id)")
+                }
+                    .listStyle(.sidebar)
+                    .scrollContentBackground(.hidden)
+                    .background(p.panel)
+                    .focusable()
+                    .focusEffectDisabled()
+                    .focused($sidebarFocused)
+                    .onKeyPress(.downArrow) { stepPage(1) }
+                    .onKeyPress(.upArrow) { stepPage(-1) }
+                    .navigationSplitViewColumnWidth(230)
+                    .onAppear { takeRequest(); sidebarFocused = true }
                     .onChange(of: model.settingsRequest) { _, _ in takeRequest() }
             } detail: {
                 SettingsPageView(page: page ?? .account).navigationTitle((page ?? .account).rawValue)
             }
         }
+    }
+}
+
+extension SettingsView {
+    func stepPage(_ delta: Int) -> KeyPress.Result {
+        let all = SettingsPage.pages(model)
+        guard let i = all.firstIndex(of: page ?? .account), all.indices.contains(i + delta) else { return .ignored }
+        page = all[i + delta]
+        return .handled
     }
 }
 
@@ -70,7 +98,8 @@ public struct SettingsPageView: View {
     @Environment(\.palette) var p
     public init(page: SettingsPage) { self.page = page }
     public var body: some View {
-        content.scrollContentBackground(.hidden).background(p.panel)
+        // Links (Privacy Policy, Terms, Send feedback) and controls use the accent token, not the system blue.
+        content.scrollContentBackground(.hidden).background(p.panel).tint(p.accent)
     }
 
     @ViewBuilder var content: some View {
@@ -210,7 +239,11 @@ struct AccountSettings: View {
                     }
                     if busy { ProgressView() }
                 }
-                Section { Text("Development build: connects to the Hey Genda Dev cloud only.").font(.caption).foregroundStyle(p.muted) }
+                Section {
+                    Text("By continuing you agree to the Terms of Service and acknowledge the Privacy Policy.").font(.caption).foregroundStyle(p.muted)
+                    LegalLinks()
+                    Text("Development build: connects to the Hey Genda Dev cloud only.").font(.caption).foregroundStyle(p.muted)
+                }
             }
             if let error { Section { Text(error).foregroundStyle(p.danger) } }
         }
@@ -330,7 +363,6 @@ struct UsageSettings: View {
     @Environment(\.palette) var p
     @Environment(AppModel.self) var model
     @State private var quota: PlanQuota?
-    @State private var plans: [JSONObject] = []
     var body: some View {
         Form {
             if let e = model.entitlements {
@@ -346,26 +378,25 @@ struct UsageSettings: View {
             } else {
                 Section { Text(model.api.signedIn ? "Loading…" : "Sign in to see your plan and usage.").foregroundStyle(p.muted) }
             }
-            if let quota { Section("Plan for me") { QuotaRow(quota: quota) } }
-            if !plans.isEmpty {
-                Section("Plans") {
-                    ForEach(plans.indices, id: \.self) { i in
-                        LabeledContent(plans[i].string("name") ?? plans[i].string("id") ?? "", value: plans[i].string("price_status") == "pending_approval" ? "Price not yet available" : "")
-                    }
-                    Text("Plans are managed on the Hey Genda website. The app makes no purchases.").font(.caption).foregroundStyle(p.muted)
+            if let quota {
+                Section("Plan for me") {
+                    if quota.entitled == false { Text(MagicGateText.planTitle + ". " + MagicGateText.planBody).foregroundStyle(p.muted) }
+                    else { QuotaRow(quota: quota) }
                 }
             }
+            // The approved catalog prices (AL1-SPEC-0023 §3, AL1-SPEC-0010 §8), read only: nothing can be bought here.
+            PlansSection()
         }
         .formStyle(.grouped)
         .task {
             await model.refreshAccount()
             if model.api.signedIn { quota = try? await Planner(api: model.api).quota().quota }
-            if model.api.configured { plans = ((try? await model.api.plans())?.array("plans") ?? []).compactMap(\.object) }
         }
     }
 }
 
-/// Local data: counts, export, delete with typed confirmation (SET-PRIV-01); no analytics, no OS cloud backup.
+/// Local data: counts, export, delete with typed confirmation (SET-PRIV-01); no OS cloud backup; optional usage
+/// statistics, off by default (SET-STATS-01).
 struct PrivacySettings: View {
     @Environment(\.palette) var p
     @Environment(AppModel.self) var model
@@ -377,8 +408,22 @@ struct PrivacySettings: View {
         Form {
             Section("On this device") {
                 Text("\(c[.task] ?? 0) tasks, \(c[.list] ?? 0) lists, \(c[.note] ?? 0) notes, \(c[.event] ?? 0) events, \(c[.tag] ?? 0) tags")
-                Text("Hey Genda has no analytics, crash upload or ads. Its data is excluded from iCloud backup; sign-in tokens stay in the Keychain on this device only.")
+                Text("Hey Genda has no ads. Its data is excluded from iCloud backup; sign-in tokens stay in the Keychain on this device only.")
                     .font(.caption).foregroundStyle(p.muted)
+            }
+            // Optional usage statistics (AL1-SPEC-0011 §6): the Web and Android apps' choice and words.
+            Section("Usage statistics") {
+                Toggle(isOn: Binding(get: { model.usageStatistics }, set: { model.setUsageStatistics($0) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Share usage statistics")
+                        Text(UsageStatisticsText.explanation(platform: model.environment.platform)).font(.caption).foregroundStyle(p.muted)
+                    }
+                }
+                .disabled(!model.telemetry.available)
+                .accessibilityIdentifier("UsageStatistics")
+                if !model.telemetry.available {
+                    Text("Not available in this demo or test run: nothing is recorded or sent.").font(.caption).foregroundStyle(p.muted)
+                }
             }
             Section("To-do export") {
                 Button("Export tasks (alondra1-todo JSON)…") { exporting = true }
@@ -437,8 +482,32 @@ struct AboutSettings: View {
                 #endif
                 copied = true
             }
-            if let url = model.environment.feedbackURL { Link("Send feedback", destination: url) }
+            if let url = model.environment.feedbackURL { Link("Send feedback", destination: url).foregroundStyle(p.accent) }
+            LegalLinks()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Privacy policy and Terms of service on this environment's public website (AL1-SPEC-0023 §11.2: native About and
+/// sign-in). The DEV build links the Dev website only.
+struct LegalLinks: View {
+    @Environment(AppModel.self) var model
+    @Environment(\.palette) var p
+    var body: some View {
+        // The link token, not the system link color (AL1-SPEC-0014); `tint` does not reach Link on macOS.
+        if let privacy = model.environment.privacyURL { Link("Privacy Policy", destination: privacy).foregroundStyle(p.accent).accessibilityIdentifier("PrivacyPolicyLink") }
+        if let terms = model.environment.termsURL { Link("Terms of Service", destination: terms).foregroundStyle(p.accent).accessibilityIdentifier("TermsLink") }
+    }
+}
+
+/// The words of Settings → Privacy & data → Share usage statistics (the Android app's, AL1-SPEC-0011 §6).
+public enum UsageStatisticsText {
+    public static func explanation(platform: String) -> String {
+        let app = platform == "ios" ? "the iPhone app" : "the Mac app"
+        return "Off unless you turn it on. Helps us see which features are used: counts of actions such as “task created” or “list created”, "
+            + "the app version and that this is \(app), with a random number for this installation, and whether the app closed unexpectedly. "
+            + "Never the text of tasks, lists or notes, search words, names or email addresses. Turning it off deletes what has not been sent "
+            + "and the random number. Everything works the same either way."
     }
 }

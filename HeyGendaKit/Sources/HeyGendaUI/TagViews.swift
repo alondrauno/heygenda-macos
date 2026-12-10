@@ -19,7 +19,7 @@ public struct TagPicker: View {
         NavigationStack {
             List {
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty, !model.tags.contains(where: { $0.nameKey == key }) {
-                    Button { model.attempt { let t = try model.workspace.createTag(name: query); try model.workspace.assign(tagId: t.id, objectType: objectType, ref: ref); query = "" } } label: {
+                    Button { model.attempt { let t = try model.workspace.createTag(name: query); try model.assignTag(t.id, objectType: objectType, ref: ref); query = "" } } label: {
                         Label("Create “\(query.trimmingCharacters(in: .whitespaces))”", systemImage: "plus")
                     }
                 }
@@ -27,7 +27,7 @@ public struct TagPicker: View {
                     let on = assigned.contains(tag.id)
                     Button {
                         if on { model.workspace.unassign(tagId: tag.id, objectType: objectType, ref: ref) }
-                        else { model.attempt { try model.workspace.assign(tagId: tag.id, objectType: objectType, ref: ref) } }
+                        else { model.attempt { try model.assignTag(tag.id, objectType: objectType, ref: ref) } }
                     } label: {
                         HStack {
                             Circle().fill(p.tag(tag.color)).frame(width: 10, height: 10)

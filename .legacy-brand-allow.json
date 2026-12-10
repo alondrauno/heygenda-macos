@@ -78,13 +78,6 @@
       "removal": "a data migration in the app"
     },
     {
-      "path": "docs/DELIVERY-NOTES.md",
-      "match": "ALONDRA1_PLANNING_DAILY_CEILING_USD",
-      "reason": "dated delivery record quoting a backend error",
-      "compatibility": "none",
-      "removal": "never (history)"
-    },
-    {
       "path": "HeyGendaKit/Sources/HeyGendaKit/Store/Store.swift",
       "match": "alondra1\\.sqlite",
       "reason": "local database file name of the Apple apps",
@@ -97,6 +90,13 @@
       "reason": "test that existing installs keep their database file",
       "compatibility": "data of existing installs",
       "removal": "with the Store.swift entry"
+    },
+    {
+      "path": "*",
+      "match": "alondra1-dev(?=://|</string>|\\\"|`|\\]|,)",
+      "reason": "Dev link scheme of the Web app's shared-list invitation links (heygenda-web src/ui/SharedLists.tsx)",
+      "compatibility": "invitation links sent from the Dev Web app open the Apple apps",
+      "removal": "when the Web app sends heygenda:// links on Dev"
     }
   ]
 }
