@@ -160,6 +160,7 @@ public struct PlanForMeView: View {
                 if case .unavailable(let m)? = access { Section { Text(m).foregroundStyle(p.muted) } }
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden).background(p.panel).tint(p.accent)
             .navigationTitle("Plan for me")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .navigationDestination(isPresented: $showAccount) { AccountSettings().navigationTitle("Account & Cloud") }
