@@ -52,6 +52,9 @@ public final class Store: @unchecked Sendable {
         var config = Configuration()
         config.foreignKeysEnabled = true
         config.label = "HeyGendaStore"
+        // Wait for another connection's write instead of failing at once with SQLITE_BUSY (which a sync run would report
+        // as "offline"): e.g. a run still finishing while the app reopens the same database.
+        config.busyMode = .timeout(5)
         if let directory {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             #if os(iOS)

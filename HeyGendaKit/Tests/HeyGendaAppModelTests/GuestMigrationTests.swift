@@ -25,7 +25,8 @@ struct GuestMigrationTests {
 
     /// The app closed and opened again on the same folder, preferences and Keychain.
     static func reopen(_ d: Device, _ cloud: AccountsCloud) -> AppModel {
-        AppModelHarness.model(root: d.root, prefs: d.prefs, secrets: d.secrets, cloud: cloud)
+        d.model.close() // the closed app no longer runs
+        return AppModelHarness.model(root: d.root, prefs: d.prefs, secrets: d.secrets, cloud: cloud)
     }
 
     static func signIn(_ m: AppModel, _ email: String, code: String = "123456") async throws {

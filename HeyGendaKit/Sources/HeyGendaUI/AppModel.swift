@@ -448,6 +448,13 @@ public final class AppModel {
         }
     }
 
+    /// Stops scheduled background work and store observation, as when the process ends. Tests call it before opening a
+    /// second model on the same folder (an app restart), so the closed model does not keep syncing the same database.
+    func close() {
+        syncTask?.cancel(); syncTask = nil
+        if let observer { NotificationCenter.default.removeObserver(observer); self.observer = nil }
+    }
+
     public func syncNow() async {
         let s = await sync.syncNow()
         syncStatus = s
