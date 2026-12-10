@@ -9,8 +9,9 @@ public final class NotificationScheduler: ReminderScheduler, @unchecked Sendable
     /// Lock-screen privacy: only "Hey Genda reminder" is shown (on by default, like Android).
     public var privacy = true
     private var center: UNUserNotificationCenter? {
-        // Unit tests and command-line runs have no bundle identifier; notifications need an app bundle.
-        Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
+        // Notifications need an app bundle: unit tests (`xctest`, which on the iOS Simulator has a bundle identifier but
+        // asserts in `current()`) and command-line runs get none.
+        Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app" ? UNUserNotificationCenter.current() : nil
     }
 
     public init() {}

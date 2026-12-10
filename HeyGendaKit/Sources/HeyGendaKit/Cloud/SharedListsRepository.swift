@@ -31,7 +31,7 @@ public actor SharedListsRepository {
     /// The last request could not reach the server.
     public private(set) var offline = false
 
-    public init(api: APIClient, store: Store, account: String, now: @escaping @Sendable () -> Date = Date.init) {
+    public init(api: APIClient, store: Store, account: String, now: @escaping @Sendable () -> Date = { Date() }) {
         self.api = api; self.store = store; self.account = account; self.now = now
     }
 
