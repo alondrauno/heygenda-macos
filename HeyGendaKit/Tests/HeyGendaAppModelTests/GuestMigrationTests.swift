@@ -269,6 +269,29 @@ struct GuestMigrationTests {
         #expect(cloud.space(personal).records["list/\(list.id)"]?.obj.string("name") == "Ideas, renamed", "the rename is not lost")
     }
 
+    /// A scheduled sync and "Sync now" at the same moment (seen on the iOS Simulator after a restart): the runs do not
+    /// overlap, nothing is created twice and both report the finished state.
+    @Test func overlappingSyncRunsSendTheQueueOnce() async throws {
+        let cloud = AccountsCloud()
+        let (_, personal) = cloud.account("ari@example.invalid")
+        let d = Self.device(cloud)
+        let before = Self.inventory(try { _ = try Self.guestData(d.model); return d.model }())
+        try await Self.signIn(d.model, "ari@example.invalid")
+        cloud.offline = true
+        await d.model.enableSync()
+        cloud.offline = false
+        let reopened = Self.reopen(d, cloud)
+        async let a: Void = reopened.syncNow()
+        async let b: Void = reopened.syncNow()
+        async let c: Void = reopened.syncNow()
+        _ = await (a, b, c)
+        #expect(reopened.syncStatus.state == .synced, "\(reopened.syncStatus.message ?? "")")
+        #expect(Self.inventory(reopened) == before)
+        let creates = cloud.creates(in: personal)
+        #expect(Set(creates).count == creates.count, "no object created twice")
+        #expect(reopened.workspace.store.outbox().isEmpty)
+    }
+
     @Test func mig07_repeatingTheMergeOrRestartingAfterSuccessCreatesNothingTwice() async throws {
         let cloud = AccountsCloud()
         let (_, personal) = cloud.account("eli@example.invalid")

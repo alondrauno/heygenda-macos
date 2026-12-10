@@ -88,8 +88,26 @@ public actor SyncEngine {
 
     // MARK: - Sync now
 
+    /// The run in progress. Runs never overlap: the actor is re-entrant at every `await`, so a scheduled sync and
+    /// "Sync now" could otherwise push the same queue twice and report each other's state.
+    private var running: Task<SyncStatus, Never>?
+
+    /// One sync run. A call made while another run is in progress waits for it and then runs once more, so changes
+    /// made in the meantime are sent too. The run clears `running` itself before it ends, so a waiter never finds a
+    /// finished run still marked as running.
     @discardableResult
     public func syncNow() async -> SyncStatus {
+        while let r = running { _ = await r.value }
+        let t = Task { () -> SyncStatus in
+            let s = await self.runOnce()
+            self.running = nil
+            return s
+        }
+        running = t
+        return await t.value
+    }
+
+    private func runOnce() async -> SyncStatus {
         guard api.configured else { set(.localOnly); return status }
         guard let s = api.session, api.signedIn else { set(.signInRequired); return status }
         guard let tenant = s.tenantId else { set(.readyOff); return status }
