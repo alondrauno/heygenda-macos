@@ -281,7 +281,7 @@ struct ContactEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(contact); dismiss() }.disabled(contact.displayName == "No name") }
             }
         }
-        .frame(minWidth: 380, minHeight: 460)
+        .macSheetFrame(minWidth: 380, minHeight: 460)
     }
 }
 

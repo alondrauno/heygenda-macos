@@ -303,6 +303,6 @@ public struct EventEditor: View {
             }
             .sheet(isPresented: $showTags) { TagPicker(objectType: "event", ref: event.id) }
         }
-        .frame(minWidth: 420, minHeight: 520)
+        .macSheetFrame(minWidth: 420, minHeight: 520)
     }
 }

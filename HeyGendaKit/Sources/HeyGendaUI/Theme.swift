@@ -230,6 +230,16 @@ public struct AppFont: ViewModifier {
 }
 
 public extension View {
+    /// The smallest size of a sheet on the Mac, where sheets size to their content. iPhone sheets fill the screen, so
+    /// nothing is set there (a 440-point minimum cut the left edge off on a 375-point iPhone SE).
+    @ViewBuilder func macSheetFrame(minWidth: CGFloat, minHeight: CGFloat) -> some View {
+        #if os(macOS)
+        frame(minWidth: minWidth, minHeight: minHeight)
+        #else
+        self
+        #endif
+    }
+
     func appFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
         let style: Font.TextStyle = size >= 26 ? .largeTitle : size >= 20 ? .title2 : size >= 16 ? .body : size >= 13 ? .subheadline : .caption
         return modifier(AppFont(size: size, weight: weight, relativeTo: style))

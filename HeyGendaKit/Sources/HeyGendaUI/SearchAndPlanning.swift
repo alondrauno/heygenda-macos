@@ -162,7 +162,7 @@ public struct PlanForMeView: View {
             .formStyle(.grouped)
             .scrollContentBackground(.hidden).background(p.panel).tint(p.accent)
             .navigationTitle("Plan for me")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.tint(p.accent) } }
             .navigationDestination(isPresented: $showAccount) { AccountSettings().navigationTitle("Account & Cloud") }
             .navigationDestination(isPresented: $showPlans) { PlansCatalogView().navigationTitle("Plans") }
             // Evaluated again after signing in or out (never a request for a guest; nothing is generated on its own).
@@ -172,7 +172,7 @@ public struct PlanForMeView: View {
                 if case .ready(let q) = a { quota = q }
             }
         }
-        .frame(minWidth: 440, minHeight: 520)
+        .macSheetFrame(minWidth: 440, minHeight: 520)
     }
 }
 
