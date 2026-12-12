@@ -1,6 +1,6 @@
 # Architecture: Hey Genda Apple clients
 
-The Mac app (this repository) and the iPhone app ([heygenda-ios](https://github.com/alondrauno/heygenda-ios)) share
+The Mac app (this repository) and the iPhone app ([heygenda-ios](https://github.com/heygenda/heygenda-ios)) share
 one Swift package, `HeyGendaKit`. Only the thin platform shells differ.
 
 ```

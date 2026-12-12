@@ -3,7 +3,7 @@
 Requirements: macOS 14 or later with the Xcode Command Line Tools (Swift 6.0+). Xcode is optional for the Mac app.
 
 ```sh
-git clone git@github.com:alondrauno/heygenda-macos.git && cd heygenda-macos
+git clone git@github.com:heygenda/heygenda-macos.git && cd heygenda-macos
 swift build                          # debug build of the app and HeyGendaKit (fetches GRDB 7.5.0)
 swift run HeyGendaMac                # run without bundling (resources load from the build folder)
 scripts/build-app.sh                 # build/Hey Genda Dev.app (release, sandboxed, ad-hoc signed) and a zip

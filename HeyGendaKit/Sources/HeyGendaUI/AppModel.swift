@@ -55,7 +55,7 @@ public struct BuildEnvironment: Sendable {
         let set = { (key: String) in !(env[key] ?? "").isEmpty }
         let demo = env["HEYGENDA_FIXTURES"] == "1" || set("HEYGENDA_SCREENSHOT") || set("HEYGENDA_PROFILE")
         return BuildEnvironment(name: "dev", fixedAPI: fixed,
-                                feedbackURL: URL(string: "https://github.com/alondrauno/heygenda-www/issues/new/choose"), platform: platform, demo: demo)
+                                feedbackURL: URL(string: "https://github.com/heygenda/heygenda-www/issues/new/choose"), platform: platform, demo: demo)
     }
 }
 

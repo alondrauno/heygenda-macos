@@ -1,6 +1,6 @@
 # Security review: Apple clients (macOS and iPhone)
 
-Client audit for [AL1-SPEC-0020](https://github.com/alondrauno/heygenda-strategy/blob/main/13-specifications/in-progress/AL1-SPEC-0020-security-resilience-resource-protection.md)
+Client audit for [AL1-SPEC-0020](https://github.com/heygenda/heygenda-strategy/blob/main/13-specifications/in-progress/AL1-SPEC-0020-security-resilience-resource-protection.md)
 CTRL-13 ("secure credential storage, local databases, TLS validation, session termination, redacted logs, temporary
 files, permissions, dependencies and signed distribution; MASVS for mobile"). Reviewed 2026-12-10 on heygenda-macos
 `candidates/mac-gate` (HeyGendaKit, the Mac shell) and heygenda-ios `candidates/apple-gate` (the iPhone shell, the same
